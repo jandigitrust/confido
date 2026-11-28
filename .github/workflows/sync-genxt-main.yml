@@ -1,0 +1,71 @@
+name: Sync GENXT main
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-genxt-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'jandigitrust/confido' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check for a fast-forward from JAN
+        id: check
+        run: |
+          set -euo pipefail
+          sync_dir="$RUNNER_TEMP/confido-jan-sync"
+          mkdir -p "$sync_dir"
+          git init --quiet --bare "$sync_dir/repository.git"
+          cd "$sync_dir/repository.git"
+          git fetch --quiet --no-tags https://github.com/jandigitrust/confido.git refs/heads/main:refs/heads/source
+          git fetch --quiet --no-tags https://github.com/genxnetwork/confido.git refs/heads/main:refs/heads/target
+          source_sha=$(git rev-parse refs/heads/source)
+          target_sha=$(git rev-parse refs/heads/target)
+          printf 'JAN main: `%s`\n\nGENXT main before sync: `%s`\n\n' "$source_sha" "$target_sha" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$source_sha" == "$target_sha" ]]; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+            echo 'Already synchronized.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor "$target_sha" "$source_sha"; then
+            echo '::error::GENXT main cannot fast-forward to JAN main. Reconcile the histories manually; no branch was changed.'
+            exit 1
+          fi
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
+
+      - name: Fast-forward GENXT main
+        if: steps.check.outputs.changed == 'true'
+        env:
+          SYNC_DEPLOY_KEY: ${{ secrets.JAN_MAIN_SYNC_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SYNC_DEPLOY_KEY" ]]; then
+            echo '::error::The JAN_MAIN_SYNC_SSH_KEY repository secret is missing.'
+            exit 1
+          fi
+          umask 077
+          key_dir=$(mktemp -d "$RUNNER_TEMP/confido-jan-key.XXXXXX")
+          trap 'rm -rf "$key_dir"' EXIT
+          printf '%s\n' "$SYNC_DEPLOY_KEY" > "$key_dir/id_ed25519"
+          unset SYNC_DEPLOY_KEY
+          # GitHub's public Ed25519 host key, verified against https://api.github.com/meta.
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$key_dir/known_hosts"
+          printf -v GIT_SSH_COMMAND 'ssh -F /dev/null -i %q -o IdentityAgent=none -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=%q' "$key_dir/id_ed25519" "$key_dir/known_hosts"
+          export GIT_SSH_COMMAND
+          # A regular push also rejects a conflicting concurrent update. Never force-push.
+          git -C "$RUNNER_TEMP/confido-jan-sync/repository.git" push --porcelain git@github.com:genxnetwork/confido.git refs/heads/source:refs/heads/main
+          echo 'GENXT main fast-forwarded to the JAN revision shown above.' >> "$GITHUB_STEP_SUMMARY"
