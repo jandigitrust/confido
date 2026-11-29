@@ -115,7 +115,8 @@ class ReleaseGateTests(unittest.TestCase):
         output.unlink()
         process = subprocess.run([sys.executable, str(script), "--component", "cli"],
                                  cwd=self.root, env=env, capture_output=True)
-        self.assertNotEqual(process.returncode, 0)
+        self.assertEqual(process.returncode, 2)
+        self.assertIn(b"unrecognized arguments: --component cli", process.stderr)
         self.assertFalse(output.exists())
         event.write_text('{}')
         process = subprocess.run([sys.executable, str(script)], cwd=self.root, env=env,

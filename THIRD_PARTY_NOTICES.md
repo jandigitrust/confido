@@ -18,8 +18,8 @@ replace the licences, copyright notices, or attribution requirements of dependen
 - Other Rust dependencies keep their own terms, including applicable MIT, BSD,
   ISC, Apache, and other licences. The examples above are not a complete inventory.
 
-The CLI RPM workflow creates a third-party licence archive from its locked Cargo
-metadata after compilation. It includes the resolved package
+The SDK build helpers create third-party licence archives from locked Cargo
+metadata before packaging. Each archive includes the resolved package
 inventory and verbatim licence, copyright, author, and notice files found in those
 packages, including nested bundled components. For path and Git workspace
 dependencies, repository root attribution files are also included. The inventory
@@ -27,19 +27,18 @@ conservatively includes resolved build and Linux-target dependencies as well
 as runtime dependencies;
 it is not a claim that every listed dependency is linked into the binary.
 
-The CLI RPM installs this document, the root LICENSE, and the archive's contents
-under `/usr/share/licenses/confido-cli/`. Upstream NOTICE files, when present, are
-preserved in the corresponding dependency directory. No project-level NOTICE
-file is added because the inspected Confido sources establish no requirement
-for one.
+SDK distributions include this document, the root LICENSE, and the dependency
+attribution described below. Upstream NOTICE files, when present, are preserved
+in the corresponding dependency directory. No project-level NOTICE file is
+added because the inspected Confido sources establish no requirement for one.
 
 ## Release review
 
 The collector preserves identified files; it does not establish ownership or
 licence compatibility. Before publishing a release, review the resolved inventory
-and any file-specific terms, and check the aggregate RPM licence expression
-against the code actually included. Use the release's locked dependency inventory for this review. Python wheels and other binary formats
-also require their own third-party attribution packaging review before publication.
+and any file-specific terms against the code actually included. Use the release's
+locked dependency inventory for this review. Each binary distribution also
+requires its own third-party attribution packaging review before publication.
 
 ## SDK distributions
 
