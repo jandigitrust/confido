@@ -23,7 +23,7 @@ metadata before packaging. Each archive includes the resolved package
 inventory and verbatim licence, copyright, author, and notice files found in those
 packages, including nested bundled components. For path and Git workspace
 dependencies, repository root attribution files are also included. The inventory
-conservatively includes resolved build and Linux-target dependencies as well
+conservatively includes resolved build and target-specific dependencies as well
 as runtime dependencies;
 it is not a claim that every listed dependency is linked into the binary.
 
