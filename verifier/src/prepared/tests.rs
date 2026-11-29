@@ -104,6 +104,19 @@ fn configuration_carries_only_material_and_policy_and_rejects_invalid_local_inpu
             .kind(),
         ErrorKind::InvalidInput
     );
+    let encoded = serde_json::to_string(&configuration()).unwrap();
+    for token in ["1.0", "1e0"] {
+        let input = encoded.replace(
+            "\"schema_version\":1",
+            &format!("\"schema_version\":{token}"),
+        );
+        assert_eq!(
+            PreparedVerifier::from_json(input.as_bytes())
+                .unwrap_err()
+                .kind(),
+            ErrorKind::InvalidInput
+        );
+    }
     let mut config = configuration();
     config["schema_version"] = json!(99);
     assert_eq!(
@@ -218,4 +231,20 @@ fn published_sdk_fixtures_cover_positive_negative_and_prepared_invocations() {
             serde_json::to_value(input.verify().unwrap()).unwrap()
         );
     }
+}
+
+#[test]
+fn prepared_support_is_available_in_rust_without_changing_serialized_metadata() {
+    let support = crate::supported_profiles();
+    assert_eq!(
+        support.configuration_schema_versions,
+        &[CONFIG_SCHEMA_VERSION]
+    );
+    assert_eq!(
+        serde_json::to_value(support).unwrap(),
+        json!({
+            "profiles":[{"profile":"azure-snp-vtpm-ima/1","wire_versions":[1]}],
+            "input_schema_versions":[2],"policy_schema_versions":[2],"scope":"evidence_only"
+        })
+    );
 }

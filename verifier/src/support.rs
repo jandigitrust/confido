@@ -18,6 +18,8 @@ pub struct SupportedProfile {
 pub struct VerifierSupport {
     pub profiles: &'static [SupportedProfile],
     pub input_schema_versions: &'static [u32],
+    /// Rust-only prepared API metadata; existing serialized support is unchanged.
+    #[serde(skip_serializing)]
     pub configuration_schema_versions: &'static [u32],
     pub policy_schema_versions: &'static [u32],
     pub scope: &'static str,

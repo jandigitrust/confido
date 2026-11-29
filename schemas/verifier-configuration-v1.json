@@ -8,7 +8,8 @@
     "schema_version": {
       "enum": [
         1
-      ]
+      ],
+      "description": "Runtime requires the JSON integer token 1; numerically equivalent 1.0 or 1e0 spellings are invalid. JSON Schema numeric equality alone cannot express this lexical constraint."
     },
     "inputs": {
       "description": "Endorsement and reference bytes encoded for JSON transport; their authenticity is appraised on each verification.",
