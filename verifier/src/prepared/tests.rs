@@ -1,0 +1,221 @@
+use super::*;
+use crate::{decode_context_json, sha256, Status, VerificationRequest};
+use serde_json::{json, Value};
+const SIGNED: &[u8] = include_bytes!("../../tests/fixtures/sdk-synthetic-request.json");
+fn request() -> VerificationRequest {
+    VerificationRequest::from_json(SIGNED).unwrap()
+}
+fn configuration() -> Value {
+    let input: Value = serde_json::from_slice(SIGNED).unwrap();
+    json!({"schema_version":1,"policy":input["policy"],"inputs":{
+        "amd_chain":input["inputs"]["amd_chain"],"vcek":input["inputs"]["vcek"],
+        "reference":input["inputs"]["reference"]}})
+}
+fn material(request: &VerificationRequest) -> VerificationMaterial {
+    VerificationMaterial {
+        amd_chain_pem: request.amd_chain_pem.clone(),
+        vcek_der: request.vcek_der.clone(),
+        reference_json: request.reference_json.clone(),
+    }
+}
+#[test]
+fn prepared_and_existing_entry_points_preserve_exact_results_and_policy_bytes() {
+    let mut request = request();
+    request.policy_json.extend_from_slice(b"\n  ");
+    let prepared = PreparedVerifier::new(material(&request), request.policy_json.clone()).unwrap();
+    let result = prepared
+        .verify(&request.report_json, &request.context)
+        .unwrap();
+    assert_eq!(result.status, Status::Verified);
+    assert_eq!(result.policy_sha256, sha256(&request.policy_json));
+    assert_eq!(
+        serde_json::to_value(result).unwrap(),
+        serde_json::to_value(request.verify().unwrap()).unwrap()
+    );
+    let parsed =
+        PreparedVerifier::from_json(&serde_json::to_vec(&configuration()).unwrap()).unwrap();
+    let original = self::request();
+    assert_eq!(
+        serde_json::to_value(
+            parsed
+                .verify(&original.report_json, &original.context)
+                .unwrap()
+        )
+        .unwrap(),
+        serde_json::to_value(original.verify().unwrap()).unwrap()
+    );
+    assert_eq!(format!("{prepared:?}"), "PreparedVerifier { .. }");
+}
+#[test]
+fn one_prepared_object_accepts_independent_concurrent_contexts_without_caching_a_verdict() {
+    fn send_sync<T: Send + Sync>() {}
+    send_sync::<PreparedVerifier>();
+    let request = request();
+    let prepared = PreparedVerifier::new(material(&request), request.policy_json.clone()).unwrap();
+    let mut wrong = request.context.clone();
+    wrong.expected_nonce[0] ^= 1;
+    std::thread::scope(|scope| {
+        for context in [&request.context, &wrong] {
+            let prepared = &prepared;
+            let request = &request;
+            scope.spawn(move || {
+                let result = prepared.verify(&request.report_json, context).unwrap();
+                let expected =
+                    crate::verify(request.as_input(), &request.policy_json, context).unwrap();
+                assert_eq!(
+                    serde_json::to_value(result).unwrap(),
+                    serde_json::to_value(expected).unwrap()
+                );
+            });
+        }
+    });
+    assert_ne!(
+        prepared
+            .verify(&request.report_json, &wrong)
+            .unwrap()
+            .status,
+        Status::Verified
+    );
+    assert_eq!(
+        prepared
+            .verify(&request.report_json, &request.context)
+            .unwrap()
+            .status,
+        Status::Verified
+    );
+}
+#[test]
+fn configuration_carries_only_material_and_policy_and_rejects_invalid_local_inputs() {
+    for field in ["report", "context"] {
+        let mut config = configuration();
+        config[field] = json!({});
+        assert_eq!(
+            PreparedVerifier::from_json(&serde_json::to_vec(&config).unwrap())
+                .unwrap_err()
+                .kind(),
+            ErrorKind::InvalidInput
+        );
+    }
+    let mut config = configuration();
+    config["inputs"]["report"] = json!("");
+    assert_eq!(
+        PreparedVerifier::from_json(&serde_json::to_vec(&config).unwrap())
+            .unwrap_err()
+            .kind(),
+        ErrorKind::InvalidInput
+    );
+    let mut config = configuration();
+    config["schema_version"] = json!(99);
+    assert_eq!(
+        PreparedVerifier::from_json(&serde_json::to_vec(&config).unwrap())
+            .unwrap_err()
+            .kind(),
+        ErrorKind::UnsupportedVersion
+    );
+    let mut config = configuration();
+    config["policy"] = json!(base64::encode(b"PRIVATE_BAD_POLICY"));
+    let error = PreparedVerifier::from_json(&serde_json::to_vec(&config).unwrap()).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::InvalidPolicy);
+    assert!(!format!("{error:?} {error}").contains("PRIVATE_BAD_POLICY"));
+    let mut config = configuration();
+    config["inputs"]["vcek"] = json!("!");
+    assert_eq!(
+        PreparedVerifier::from_json(&serde_json::to_vec(&config).unwrap())
+            .unwrap_err()
+            .kind(),
+        ErrorKind::InvalidInput
+    );
+}
+#[test]
+fn prepared_limits_and_context_are_checked_at_their_owners() {
+    let request = request();
+    let mut oversized = material(&request);
+    oversized.reference_json = vec![0; MAX_BODY + 1];
+    assert_eq!(
+        PreparedVerifier::new(oversized, request.policy_json.clone())
+            .unwrap_err()
+            .kind(),
+        ErrorKind::ResourceLimit
+    );
+    assert_eq!(
+        PreparedVerifier::from_json(&vec![b' '; MAX_BUNDLE + 1])
+            .unwrap_err()
+            .kind(),
+        ErrorKind::ResourceLimit
+    );
+    let prepared = PreparedVerifier::new(material(&request), request.policy_json.clone()).unwrap();
+    assert_eq!(
+        prepared
+            .verify(&vec![0; MAX_BODY + 1], &request.context)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::ResourceLimit
+    );
+    let mut invalid = request.context.clone();
+    invalid.evaluation_unix_seconds = -1;
+    assert_eq!(
+        prepared
+            .verify(&request.report_json, &invalid)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::InvalidContext
+    );
+    let empty = VerificationMaterial {
+        amd_chain_pem: vec![],
+        vcek_der: vec![],
+        reference_json: vec![],
+    };
+    let incomplete = PreparedVerifier::new(empty, request.policy_json).unwrap();
+    assert_eq!(
+        incomplete
+            .verify(&request.report_json, &request.context)
+            .unwrap()
+            .status,
+        Status::IncompleteInput
+    );
+}
+#[test]
+fn explicit_context_wire_decoder_matches_request_without_an_implicit_clock() {
+    let envelope: Value = serde_json::from_slice(SIGNED).unwrap();
+    let context = decode_context_json(&serde_json::to_vec(&envelope["context"]).unwrap()).unwrap();
+    assert_eq!(context.expected_nonce, request().context.expected_nonce);
+    assert_eq!(
+        context.evaluation_unix_seconds,
+        request().context.evaluation_unix_seconds
+    );
+    assert_eq!(
+        decode_context_json(br#"{"expected_nonce_base64":"bad","evaluation_unix_seconds":0}"#)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::InvalidContext
+    );
+    assert_eq!(
+        decode_context_json(b"{}").unwrap_err().kind(),
+        ErrorKind::InvalidContext
+    );
+}
+
+#[test]
+fn published_sdk_fixtures_cover_positive_negative_and_prepared_invocations() {
+    let positive = request();
+    let negative = VerificationRequest::from_json(include_bytes!(
+        "../../tests/fixtures/sdk-negative-request.json"
+    ))
+    .unwrap();
+    assert_eq!(positive.verify().unwrap().status, Status::Verified);
+    assert_eq!(negative.verify().unwrap().status, Status::InvalidEvidence);
+    let prepared = PreparedVerifier::from_json(include_bytes!(
+        "../../tests/fixtures/sdk-prepared-configuration.json"
+    ))
+    .unwrap();
+    let context = decode_context_json(include_bytes!(
+        "../../tests/fixtures/sdk-expected-context.json"
+    ))
+    .unwrap();
+    for input in [&positive, &negative] {
+        assert_eq!(
+            serde_json::to_value(prepared.verify(&input.report_json, &context).unwrap()).unwrap(),
+            serde_json::to_value(input.verify().unwrap()).unwrap()
+        );
+    }
+}

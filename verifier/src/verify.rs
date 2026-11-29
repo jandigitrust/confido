@@ -169,6 +169,16 @@ pub fn verify(
     policy_json: &[u8],
     context: &VerificationContext,
 ) -> Result<VerificationResult, VerificationError> {
+    validate_input_sizes(input, policy_json)?;
+    context.validate()?;
+    let policy = VerifierPolicy::from_json(policy_json)?;
+    Ok(appraise(input, policy_json, &policy, context))
+}
+
+pub(crate) fn validate_input_sizes(
+    input: VerificationInput<'_>,
+    policy_json: &[u8],
+) -> Result<(), VerificationError> {
     if input.report_json.len() > MAX_BODY
         || input.reference_json.len() > MAX_BODY
         || input.amd_chain_pem.len() > MAX_METADATA
@@ -177,8 +187,17 @@ pub fn verify(
     {
         return Err(VerificationError::new(ErrorKind::ResourceLimit));
     }
-    context.validate()?;
-    let p = VerifierPolicy::from_json(policy_json)?;
+    Ok(())
+}
+
+// Called only after bounds/context checks and authoritative policy validation.
+// PreparedVerifier holds its policy/material immutably after construction.
+pub(crate) fn appraise(
+    input: VerificationInput<'_>,
+    policy_json: &[u8],
+    p: &VerifierPolicy,
+    context: &VerificationContext,
+) -> VerificationResult {
     let mut r = VerificationResult {
         schema_version: 2,
         scope: ASSURANCE_SCOPE.into(),
@@ -218,8 +237,8 @@ pub fn verify(
             "GPU and external inference are not appraised".into(),
         ],
     };
-    verify_inner(input, &p, context, &mut r);
-    Ok(r)
+    verify_inner(input, p, context, &mut r);
+    r
 }
 fn verify_inner(
     i: VerificationInput<'_>,

@@ -8,6 +8,7 @@ policy checks, and exact-byte comparisons.
 | Schema | Record and owner |
 | --- | --- |
 | [verifier-policy-v2.json](verifier-policy-v2.json) | Caller-approved AMD platform constraints and an immutable reference pin. Confido consumes these policy bytes; a registry response cannot select trust anchors. |
+| [verifier-configuration-v1.json](verifier-configuration-v1.json) | Caller-approved reusable policy/material for `PreparedVerifier`, without report or expected context. Construction is not an appraisal or trust approval. |
 | [verification-input-v2.json](verification-input-v2.json) | Optional serialized envelope for the evidence bytes, policy bytes, expected nonce, and evaluation time supplied to verification. The Rust and Python APIs also accept these arguments directly. |
 | [verification-result-v2.json](verification-result-v2.json) | Evidence-only verdict, ordered checks, confirmed claims, bindings, and coverage. It does not grant application access or authenticate the observed TLS peer. |
 | [verification-archive-v2.json](verification-archive-v2.json) | Caller-held evidence inputs and context, with an optional saved result. A saved result is historical data; replay must run the verifier again. |

@@ -18,6 +18,7 @@ pub struct SupportedProfile {
 pub struct VerifierSupport {
     pub profiles: &'static [SupportedProfile],
     pub input_schema_versions: &'static [u32],
+    pub configuration_schema_versions: &'static [u32],
     pub policy_schema_versions: &'static [u32],
     pub scope: &'static str,
 }
@@ -29,6 +30,7 @@ pub fn supported_profiles() -> VerifierSupport {
             wire_versions: &[evidence_protocol::WIRE_VERSION],
         }],
         input_schema_versions: &[INPUT_SCHEMA_VERSION],
+        configuration_schema_versions: &[crate::CONFIG_SCHEMA_VERSION],
         policy_schema_versions: &[POLICY_SCHEMA_VERSION],
         scope: ASSURANCE_SCOPE,
     }

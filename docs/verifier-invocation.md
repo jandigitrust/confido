@@ -38,6 +38,37 @@ The decoder never normalizes inner JSON or PEM. It rejects unknown and duplicate
 fields in supported envelopes, inputs and context. Archives and their optional
 saved results remain a distinct caller-owned format with a separate decoder.
 
+## Prepared policy and material
+
+`PreparedVerifier` holds exact, caller-approved material and policy bytes, with
+its parsed policy validated once and kept private/immutable. It has no report,
+expected nonce/time, transport, cached appraisal or admission state. Construction
+checks size and policy syntax/enrolment; endorsement/reference authenticity and
+all evidence appraisal checks still run on each verification.
+
+```rust
+let verifier = confido::PreparedVerifier::from_json(local_configuration_bytes)?;
+let context = confido::decode_context_json(local_context_bytes)?;
+let result = verifier.verify(evidence_bytes, &context)?;
+```
+
+The independent [`verifier-configuration-v1`](../schemas/verifier-configuration-v1.json)
+uses `schema_version: 1`, base64 `inputs.amd_chain`, `inputs.vcek`,
+`inputs.reference` and `policy`. `report` and `context` fields are rejected.
+The constructor does not approve the provenance of its configuration; the caller
+must do that independently. `PreparedVerifier::new(VerificationMaterial, policy_bytes)`
+provides the equivalent owned Rust API. The existing `verify` and invocation-v2
+entry points retain their wire contracts and share the same appraisal function.
+
+`decode_context_json` accepts the explicit `expected_nonce_base64` and
+`evaluation_unix_seconds` shape used inside invocation-v2. It is distinct from
+the raw Rust context struct's array-based serde representation. Callers select
+context for every call; there is no implicit clock or freshness claim. Prepared
+objects support concurrent immutable calls and do not cache successful verdicts.
+This first prepared API is exposed in Rust; existing Python/WASM raw/envelope
+entry points are unchanged. SDK native adapters can use the Rust API internally
+for clients in either language.
+
 ## Limits and context
 
 The envelope limit is `MAX_BUNDLE` (16 MiB) before JSON parsing. Decoded report

@@ -41,3 +41,8 @@ Mitigation vectors, SEV-TIO and page-swap policy are not appraised or claimed.
 Other report versions and processor products remain rejected. Each supported
 product requires its own locally enrolled AMD ARK digest, launch measurement,
 TCB floor and IMA reference; a Milan enrollment cannot authorize Genoa.
+
+`PreparedVerifier` reuses caller-approved policy/material without storing report,
+nonce/time or verdict. Supply evidence and explicit context on every call. Its
+report-free configuration and error semantics are in
+[the invocation reference](../docs/verifier-invocation.md#prepared-policy-and-material).

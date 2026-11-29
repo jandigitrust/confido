@@ -66,15 +66,7 @@ impl VerificationRequest {
         let raw_context = input
             .context
             .ok_or_else(|| VerificationError::new(ErrorKind::InvalidContext))?;
-        let context: Context = serde_json::from_str(raw_context.get()).map_err(|e| {
-            VerificationError::new(ErrorKind::InvalidContext).with_private_details(e.to_string())
-        })?;
-        let nonce = decode(
-            &context.expected_nonce_base64,
-            32,
-            ErrorKind::InvalidContext,
-        )?;
-        let context = VerificationContext::new(&nonce, context.evaluation_unix_seconds)?;
+        let context = decode_context_json(raw_context.get().as_bytes())?;
         Ok(Self {
             report_json: decode(&input.inputs.report, MAX_BODY, ErrorKind::InvalidInput)?,
             amd_chain_pem: decode(
@@ -134,8 +126,30 @@ fn verify_request_with(
     verify(request.as_input(), &request.policy_json, &request.context)
 }
 
+/// Decode the explicit base64 nonce/time context used in verification-input-v2.
+/// This is a wire-context decoder, not the struct's array-based serde view.
+/// No clock, challenge generation or trust approval is inferred.
+pub fn decode_context_json(bytes: &[u8]) -> Result<VerificationContext, VerificationError> {
+    if bytes.len() > MAX_BUNDLE {
+        return Err(VerificationError::new(ErrorKind::ResourceLimit));
+    }
+    let context: Context = serde_json::from_slice(bytes).map_err(|e| {
+        VerificationError::new(ErrorKind::InvalidContext).with_private_details(e.to_string())
+    })?;
+    let nonce = decode(
+        &context.expected_nonce_base64,
+        32,
+        ErrorKind::InvalidContext,
+    )?;
+    VerificationContext::new(&nonce, context.evaluation_unix_seconds)
+}
+
 /// Check encoded and exact decoded budgets before allocating a decoded buffer.
-fn decode(value: &str, limit: usize, malformed: ErrorKind) -> Result<Vec<u8>, VerificationError> {
+pub(crate) fn decode(
+    value: &str,
+    limit: usize,
+    malformed: ErrorKind,
+) -> Result<Vec<u8>, VerificationError> {
     if value.len() > limit.div_ceil(3) * 4 {
         return Err(VerificationError::new(ErrorKind::ResourceLimit));
     }
