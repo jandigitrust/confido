@@ -6,6 +6,8 @@ import initialize, {
   verify as nativeVerify,
   inspect_requirements as nativeInspect,
   build_info as nativeBuildInfo,
+  verify_request_json as nativeVerifyRequestJson,
+  supported_profiles as nativeSupportedProfiles,
 } from './_native.js';
 import {createCollector} from './collection.js';
 
@@ -29,6 +31,16 @@ export function inspect_requirements(report) {
 
 export function build_info() {
   return JSON.parse(nativeBuildInfo());
+}
+
+/** Appraise an encoded verification-input-v2 request supplied as Uint8Array. */
+export function verify_request_json(request) {
+  return JSON.parse(nativeVerifyRequestJson(request));
+}
+
+/** Core-owned evidence profiles, schema versions and assurance scope. */
+export function supported_profiles() {
+  return JSON.parse(nativeSupportedProfiles());
 }
 
 async function localVerifier(operation, input) {

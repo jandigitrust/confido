@@ -144,6 +144,16 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CONFIDO_PYTHON_VERSION"))?;
     m.add_function(wrap_pyfunction!(verifier::verify, m)?)?;
     m.add_function(wrap_pyfunction!(verifier::inspect_requirements, m)?)?;
+    m.add_function(wrap_pyfunction!(verifier::verify_request_json, m)?)?;
+    m.add_function(wrap_pyfunction!(verifier::supported_profiles, m)?)?;
+    m.add(
+        "VerificationError",
+        m.py().get_type::<verifier::VerificationError>(),
+    )?;
+    m.add(
+        "VerificationInternalError",
+        m.py().get_type::<verifier::VerificationInternalError>(),
+    )?;
     m.add_function(wrap_pyfunction!(appraise, m)?)?;
     m.add_function(wrap_pyfunction!(build_info, m)?)?;
     m.add_class::<Attempt>()?;

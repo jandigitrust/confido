@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "verification-input-v2",
   "description": "Serialized verifier invocation containing exact input bytes, caller-selected policy bytes, and explicit evaluation context.",
+  "$comment": "Runtime limits: 16 MiB encoded envelope; decoded report/reference 4 MiB each; decoded chain/VCEK/policy 64 KiB each. Encoded ceilings below also require exact decoded-length checks.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -15,18 +16,22 @@
       "properties": {
         "report": {
           "type": "string",
+          "maxLength": 5592408,
           "contentEncoding": "base64"
         },
         "amd_chain": {
           "type": "string",
+          "maxLength": 87384,
           "contentEncoding": "base64"
         },
         "vcek": {
           "type": "string",
+          "maxLength": 87384,
           "contentEncoding": "base64"
         },
         "reference": {
           "type": "string",
+          "maxLength": 5592408,
           "contentEncoding": "base64"
         }
       },
@@ -41,6 +46,7 @@
     "policy": {
       "description": "Exact caller-selected verifier-policy JSON bytes encoded as base64.",
       "type": "string",
+      "maxLength": 87384,
       "contentEncoding": "base64"
     },
     "context": {

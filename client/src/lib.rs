@@ -103,11 +103,7 @@ impl ClientConfig {
         allow_untrusted_bootstrap: bool,
     ) -> Result<Self> {
         let origin = peer::origin_url(origin)?;
-        if verifier_policy_bytes.len() > MAX_METADATA {
-            return Err("Verifier policy exceeds size limit".into());
-        }
-        let verifier_policy: VerifierPolicy = serde_json::from_slice(&verifier_policy_bytes)?;
-        verifier_policy.validate()?;
+        let verifier_policy = VerifierPolicy::from_json(&verifier_policy_bytes)?;
         Ok(Self {
             origin,
             verifier_policy_bytes,
@@ -377,6 +373,7 @@ pub async fn appraise(config: &ClientConfig) -> Result<LiveAttempt> {
 #[cfg(test)]
 mod tests {
     use super::ClientConfig;
+    use confido::{VerificationError, VerificationErrorKind};
 
     const POLICY: &[u8] = include_bytes!("../../verifier/tests/fixtures/verifier-policy-v2.json");
 
@@ -393,5 +390,58 @@ mod tests {
             assert!(ClientConfig::new(origin, POLICY.to_vec(), false).is_err());
         }
         assert!(ClientConfig::new("https://example.test", b"{}".to_vec(), false).is_err());
+    }
+
+    #[test]
+    fn native_callers_retain_the_core_error_category() {
+        for (policy, expected) in [
+            (
+                b"PRIVATE_BAD_POLICY".to_vec(),
+                VerificationErrorKind::InvalidPolicy,
+            ),
+            (
+                b"{\"schema_version\":99}".to_vec(),
+                VerificationErrorKind::UnsupportedVersion,
+            ),
+            (
+                vec![0; confido::MAX_METADATA + 1],
+                VerificationErrorKind::ResourceLimit,
+            ),
+        ] {
+            let error = ClientConfig::new("https://example.test", policy, false)
+                .err()
+                .unwrap();
+            assert_eq!(
+                error.downcast_ref::<VerificationError>().unwrap().kind(),
+                expected
+            );
+            assert!(!format!("{error} {error:?}").contains("PRIVATE_BAD_POLICY"));
+        }
+        let request = confido::VerificationRequest::from_json(include_bytes!(
+            "../../verifier/tests/fixtures/sdk-synthetic-request.json"
+        ))
+        .unwrap();
+        let archive = serde_json::json!({"schema_version": 2, "inputs": {
+            "report": base64::encode(&request.report_json),
+            "amd_chain": base64::encode(&request.amd_chain_pem),
+            "vcek": base64::encode(&request.vcek_der),
+            "reference": base64::encode(&request.reference_json),
+        }});
+        let result = super::verify_archive(
+            &archive,
+            &request.policy_json,
+            request.context.expected_nonce,
+            request.context.evaluation_unix_seconds,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(result).unwrap(),
+            serde_json::to_value(request.verify().unwrap()).unwrap()
+        );
+        let error = super::verify_archive(&archive, &request.policy_json, [0; 32], -1).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<VerificationError>().unwrap().kind(),
+            VerificationErrorKind::InvalidContext
+        );
     }
 }

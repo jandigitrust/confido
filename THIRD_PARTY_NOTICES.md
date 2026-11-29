@@ -5,6 +5,12 @@ replace the licences, copyright notices, or attribution requirements of dependen
 
 ## Preserved source material
 
+- The invocation decoder in `verifier/src/request.rs`, its contract tests and
+  `verifier/tests/fixtures/sdk-synthetic-request.json` are adapted from
+  [GA4GH SDK's Confido extension](https://github.com/ga4gh/ga4gh-sdk/tree/d73ff1b541bfcb28e4d57f8ab047cccdca64570e/extensions/confido),
+  licensed under Apache-2.0. The source import commit preserves the unmodified
+  files and records their paths and source revision. The fixture uses synthetic
+  test certificates and signatures; it is not hardware evidence or a trust pin.
 - The [Teraveri Evidence core](https://github.com/teraveri/evidence/blob/900d420b0928c4693e1143aa33a33ab670147e3c/core/src/formats.rs) retains attribution for adapted SNP/HCL layouts. Its repository carries the relevant upstream licence material.
 - Cargo lockfiles identify additional Rust dependencies. Confido has no TPM2-TSS or OpenSSL runtime dependency. Dependencies retain their authors' terms.
 

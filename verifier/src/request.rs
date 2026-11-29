@@ -1,31 +1,37 @@
-//! One appraisal method over the existing C ABI; cryptography belongs to Confido.
-use base64::{engine::general_purpose::STANDARD, Engine};
-use ga4gh_extension_abi as abi;
-use serde::{Deserialize, Serialize};
-use std::{
-    ffi::c_void,
-    panic::{catch_unwind, AssertUnwindSafe},
-    ptr,
+//! Canonical bounded decoder for `verification-input-v2`, distinct from archives.
+//!
+//! Adapted from ga4gh/ga4gh-sdk extensions/confido/src/lib.rs at d73ff1b541bf
+//! (Apache-2.0). The import commit retains the original source and contract tests.
+use crate::{
+    VerificationContext, VerificationError, VerificationErrorKind as ErrorKind, VerificationInput,
+    VerificationResult, INPUT_SCHEMA_VERSION, MAX_BODY, MAX_BUNDLE, MAX_METADATA,
 };
+use serde::Deserialize;
+use serde_json::value::RawValue;
 
-const CAPABILITY: &[u8] = b"ga4gh.attestation.verifier";
-const OBSERVER: &[u8] = b"ga4gh.service-info.observer";
-const INVALID_INPUT: i32 = 1;
-const UNSUPPORTED_OPERATION: i32 = 2;
-const VERIFIER_FAILURE: i32 = 3;
-const UNSUPPORTED_PROFILE: i32 = 4;
+/// Owned exact bytes and independent context; decoding does not appraise evidence
+/// or authorize the policy. Public fields support reuse with a new report slice.
+#[derive(Clone, Debug)]
+pub struct VerificationRequest {
+    pub report_json: Vec<u8>,
+    pub amd_chain_pem: Vec<u8>,
+    pub vcek_der: Vec<u8>,
+    pub reference_json: Vec<u8>,
+    pub policy_json: Vec<u8>,
+    pub context: VerificationContext,
+}
 
-// This is Confido's existing verification-input-v2 envelope, not a second model
-// of Evidence. Its crate exposes the verification function but not this decoder.
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Input {
+struct Input<'a> {
     schema_version: u32,
     inputs: Inputs,
     policy: String,
-    context: Context,
+    #[serde(borrow)]
+    context: Option<&'a RawValue>,
 }
-#[derive(Clone, Deserialize, Serialize)]
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Inputs {
     report: String,
@@ -33,262 +39,103 @@ struct Inputs {
     vcek: String,
     reference: String,
 }
-#[derive(Clone, Deserialize, Serialize)]
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Context {
     expected_nonce_base64: String,
     evaluation_unix_seconds: i64,
 }
 
-#[derive(Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Configuration {
-    #[serde(default)]
-    appraisal: Option<Input>,
-}
-
-fn on_response(configuration: &Configuration, response: &[u8]) -> Result<Vec<u8>, i32> {
-    // RawValue preserves the exact embedded AttestationResponse JSON. The SDK
-    // does not know this field name or the Evidentia data model.
-    let fields: std::collections::BTreeMap<String, Box<serde_json::value::RawValue>> =
-        serde_json::from_slice(response).map_err(|_| INVALID_INPUT)?;
-    let Some(evidence) = fields.get("attestation") else {
-        return serde_json::to_vec(&serde_json::json!({"result":{"status":"missing_evidence"}}))
-            .map_err(|_| VERIFIER_FAILURE);
-    };
-    let result = if let Some(template) = &configuration.appraisal {
-        let mut input = template.clone();
-        // Only the report comes from the service. Policy, collateral/reference
-        // selection and expected context remain locally configured.
-        input.inputs.report = STANDARD.encode(evidence.get().as_bytes());
-        match appraise(&serde_json::to_vec(&input).map_err(|_| VERIFIER_FAILURE)?) {
-            Ok(result) => serde_json::from_slice::<serde_json::Value>(&result)
-                .map_err(|_| VERIFIER_FAILURE)?,
-            Err(status) => serde_json::json!({"status":"appraisal_error", "error_status":status}),
+impl VerificationRequest {
+    /// Decode the published envelope, enforcing JSON/base64, field budgets, schema
+    /// version and explicit context. Inner bytes are never parsed or reserialized.
+    /// Policy validation and appraisal occur only when calling `verify`.
+    pub fn from_json(bytes: &[u8]) -> Result<Self, VerificationError> {
+        if bytes.len() > MAX_BUNDLE {
+            return Err(VerificationError::new(ErrorKind::ResourceLimit));
         }
-    } else {
-        serde_json::json!({"status":"not_appraised"})
-    };
-    serde_json::to_vec(&serde_json::json!({"result":result, "artifacts":[{
-        "name":"evidence", "media_type":"application/json", "content":evidence.get()
-    }]}))
-    .map_err(|_| VERIFIER_FAILURE)
+        crate::support::check_schema_version(bytes, INPUT_SCHEMA_VERSION, ErrorKind::InvalidInput)?;
+        let input: Input<'_> = serde_json::from_slice(bytes).map_err(|e| {
+            VerificationError::new(ErrorKind::InvalidInput).with_private_details(e.to_string())
+        })?;
+        debug_assert_eq!(input.schema_version, INPUT_SCHEMA_VERSION);
+        let raw_context = input
+            .context
+            .ok_or_else(|| VerificationError::new(ErrorKind::InvalidContext))?;
+        let context: Context = serde_json::from_str(raw_context.get()).map_err(|e| {
+            VerificationError::new(ErrorKind::InvalidContext).with_private_details(e.to_string())
+        })?;
+        let nonce = decode(
+            &context.expected_nonce_base64,
+            32,
+            ErrorKind::InvalidContext,
+        )?;
+        let context = VerificationContext::new(&nonce, context.evaluation_unix_seconds)?;
+        Ok(Self {
+            report_json: decode(&input.inputs.report, MAX_BODY, ErrorKind::InvalidInput)?,
+            amd_chain_pem: decode(
+                &input.inputs.amd_chain,
+                MAX_METADATA,
+                ErrorKind::InvalidInput,
+            )?,
+            vcek_der: decode(&input.inputs.vcek, MAX_METADATA, ErrorKind::InvalidInput)?,
+            reference_json: decode(&input.inputs.reference, MAX_BODY, ErrorKind::InvalidInput)?,
+            policy_json: decode(&input.policy, MAX_METADATA, ErrorKind::InvalidInput)?,
+            context,
+        })
+    }
+
+    pub fn as_input(&self) -> VerificationInput<'_> {
+        VerificationInput {
+            report_json: &self.report_json,
+            amd_chain_pem: &self.amd_chain_pem,
+            vcek_der: &self.vcek_der,
+            reference_json: &self.reference_json,
+        }
+    }
+
+    /// Reuses the raw-byte verifier, including all policy and context validation.
+    pub fn verify(&self) -> Result<VerificationResult, VerificationError> {
+        crate::verify(self.as_input(), &self.policy_json, &self.context)
+    }
 }
 
-fn appraise(bytes: &[u8]) -> Result<Vec<u8>, i32> {
-    appraise_with(bytes, confido_core::verify)
+/// Decode and appraise once, returning the typed result for the adapter to serialize.
+pub fn verify_request_json(bytes: &[u8]) -> Result<VerificationResult, VerificationError> {
+    verify_request_with(bytes, crate::verify)
 }
 
-// A private dependency seam lets tests exercise operational failures without
-// adding test switches to configuration or replacing real appraisal fixtures.
-fn appraise_with(
+// Private dependency seam migrated from the SDK operational-failure regression.
+// Only tests supply another verifier; no input or configuration selects it.
+fn verify_request_with(
     bytes: &[u8],
     verify: impl FnOnce(
-        confido_core::VerificationInput<'_>,
+        VerificationInput<'_>,
         &[u8],
-        &confido_core::VerificationContext,
-    )
-        -> Result<confido_core::VerificationResult, confido_core::VerificationError>,
-) -> Result<Vec<u8>, i32> {
-    let input: Input = serde_json::from_slice(bytes).map_err(|_| INVALID_INPUT)?;
-    if input.schema_version != 2 {
-        return Err(UNSUPPORTED_PROFILE);
-    }
-    let decode = |value: &str| STANDARD.decode(value).map_err(|_| INVALID_INPUT);
-    let (report, chain, vcek, reference, policy) = (
-        decode(&input.inputs.report)?,
-        decode(&input.inputs.amd_chain)?,
-        decode(&input.inputs.vcek)?,
-        decode(&input.inputs.reference)?,
-        decode(&input.policy)?,
-    );
-    let expected_nonce = decode(&input.context.expected_nonce_base64)?
-        .try_into()
-        .map_err(|_| INVALID_INPUT)?;
-    // Classify the pinned Verifier's documented input failures before invoking
-    // it. Unexpected errors remain technical failures without matching strings.
-    if report.len() > confido_core::MAX_BODY
-        || reference.len() > confido_core::MAX_BODY
-        || [chain.len(), vcek.len(), policy.len()]
-            .into_iter()
-            .any(|n| n > confido_core::MAX_METADATA)
-        || !(0..=253402300799).contains(&input.context.evaluation_unix_seconds)
-    {
-        return Err(INVALID_INPUT);
-    }
-    let selected_policy: confido_core::VerifierPolicy =
-        serde_json::from_slice(&policy).map_err(|_| INVALID_INPUT)?;
-    if selected_policy.schema_version != 2
-        || selected_policy.profile != confido_core::protocol::PROFILE
-    {
-        return Err(UNSUPPORTED_PROFILE);
-    }
-    selected_policy.validate().map_err(|_| INVALID_INPUT)?;
-    let result = verify(
-        confido_core::VerificationInput {
-            report_json: &report,
-            amd_chain_pem: &chain,
-            vcek_der: &vcek,
-            reference_json: &reference,
-        },
-        &policy,
-        &confido_core::VerificationContext {
-            expected_nonce,
-            evaluation_unix_seconds: input.context.evaluation_unix_seconds,
-        },
-    )
-    .map_err(|_| VERIFIER_FAILURE)?;
-    // Return the actual upstream result, including negative appraisals and all
-    // input/policy hashes. No invented trusted flag or success wrapper is added.
-    serde_json::to_vec(&result).map_err(|_| VERIFIER_FAILURE)
+        &VerificationContext,
+    ) -> Result<VerificationResult, VerificationError>,
+) -> Result<VerificationResult, VerificationError> {
+    let request = VerificationRequest::from_json(bytes)?;
+    verify(request.as_input(), &request.policy_json, &request.context)
 }
 
-// The remaining code adapts this function to the SDK's existing native ABI.
-// Borrowed pointers are valid for the duration of each host call (ABI contract).
-unsafe fn bytes<'a>(value: abi::Bytes) -> Result<&'a [u8], i32> {
-    if value.len > confido_core::MAX_BUNDLE {
-        return Err(INVALID_INPUT);
+/// Check encoded and exact decoded budgets before allocating a decoded buffer.
+fn decode(value: &str, limit: usize, malformed: ErrorKind) -> Result<Vec<u8>, VerificationError> {
+    if value.len() > limit.div_ceil(3) * 4 {
+        return Err(VerificationError::new(ErrorKind::ResourceLimit));
     }
-    if value.len == 0 {
-        return Ok(&[]);
+    if !value.len().is_multiple_of(4) {
+        return Err(VerificationError::new(malformed));
     }
-    if value.data.is_null() {
-        return Err(INVALID_INPUT);
+    let padding = value.bytes().rev().take_while(|&b| b == b'=').count();
+    let decoded_len = (value.len() / 4 * 3).saturating_sub(padding);
+    if decoded_len > limit {
+        return Err(VerificationError::new(ErrorKind::ResourceLimit));
     }
-    Ok(unsafe { std::slice::from_raw_parts(value.data, value.len) })
-}
-fn owned(bytes: Vec<u8>) -> abi::OwnedBytes {
-    let bytes = bytes.into_boxed_slice();
-    abi::OwnedBytes {
-        len: bytes.len(),
-        data: Box::into_raw(bytes).cast(),
-    }
-}
-unsafe extern "C" fn create(
-    config: abi::Bytes,
-    instance: *mut *mut c_void,
-    error: *mut abi::OwnedBytes,
-) -> i32 {
-    if !error.is_null() {
-        unsafe {
-            error.write(abi::OwnedBytes::default());
-        }
-    }
-    if instance.is_null() {
-        return INVALID_INPUT;
-    }
-    unsafe {
-        instance.write(ptr::null_mut());
-    }
-    let result = catch_unwind(AssertUnwindSafe(|| -> Result<_, i32> {
-        let config: Configuration =
-            serde_json::from_slice(unsafe { bytes(config)? }).map_err(|_| INVALID_INPUT)?;
-        Ok(Box::into_raw(Box::new(config)).cast::<c_void>())
-    }));
-    match result {
-        Ok(Ok(value)) => {
-            unsafe {
-                instance.write(value);
-            }
-            abi::OK
-        }
-        Ok(Err(status)) => status,
-        Err(_) => VERIFIER_FAILURE,
-    }
-}
-unsafe extern "C" fn invoke(
-    instance: *mut c_void,
-    capability: abi::Bytes,
-    revision: u32,
-    operation: abi::Bytes,
-    input: abi::Bytes,
-    output: *mut abi::OwnedBytes,
-) -> i32 {
-    if output.is_null() {
-        return INVALID_INPUT;
-    }
-    unsafe {
-        output.write(abi::OwnedBytes::default());
-    }
-    if instance.is_null() {
-        return INVALID_INPUT;
-    }
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        if revision != 1 {
-            return Err(UNSUPPORTED_OPERATION);
-        }
-        match (unsafe { bytes(capability)? }, unsafe { bytes(operation)? }) {
-            (CAPABILITY, b"appraise") => appraise(unsafe { bytes(input)? }),
-            (OBSERVER, b"on_response") => {
-                on_response(unsafe { &*instance.cast::<Configuration>() }, unsafe {
-                    bytes(input)?
-                })
-            }
-            _ => Err(UNSUPPORTED_OPERATION),
-        }
-    }));
-    match result {
-        Ok(Ok(reply)) => {
-            unsafe {
-                output.write(owned(reply));
-            }
-            abi::OK
-        }
-        Ok(Err(status)) => status,
-        Err(_) => VERIFIER_FAILURE,
-    }
-}
-unsafe extern "C" fn destroy(instance: *mut c_void) {
-    if !instance.is_null() {
-        unsafe {
-            drop(Box::from_raw(instance.cast::<Configuration>()));
-        }
-    }
-}
-unsafe extern "C" fn free(_: *mut c_void, bytes: abi::OwnedBytes) {
-    if !bytes.data.is_null() {
-        unsafe {
-            drop(Box::from_raw(ptr::slice_from_raw_parts_mut(
-                bytes.data, bytes.len,
-            )));
-        }
-    }
-}
-static DESCRIPTOR: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/descriptor.json"));
-static API: abi::ApiV1 = abi::ApiV1 {
-    header: abi::Header {
-        abi_version: abi::ABI_VERSION,
-        struct_size: size_of::<abi::ApiV1>() as u32,
-    },
-    descriptor: abi::Bytes {
-        data: DESCRIPTOR.as_ptr(),
-        len: DESCRIPTOR.len(),
-    },
-    create_instance: Some(create),
-    invoke: Some(invoke),
-    destroy_instance: Some(destroy),
-    free_buffer: Some(free),
-};
-#[no_mangle]
-pub extern "C" fn ga4gh_extension_get_api_v1() -> *const abi::ApiV1 {
-    &API
+    base64::decode(value)
+        .map_err(|e| VerificationError::new(malformed).with_private_details(e.to_string()))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn operational_verifier_failure_is_not_malformed_input_or_an_appraisal() {
-        let mut invoked = false;
-        let result = appraise_with(include_bytes!("../tests/synthetic.json"), |_, _, _| {
-            invoked = true;
-            Err(confido_core::VerificationError(
-                "PRIVATE_BACKEND_FAILURE".into(),
-            ))
-        });
-        assert!(invoked);
-        assert_eq!(result, Err(VERIFIER_FAILURE));
-        assert!(!format!("{result:?}").contains("PRIVATE_BACKEND_FAILURE"));
-    }
-}
+mod tests;

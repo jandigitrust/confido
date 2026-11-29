@@ -324,12 +324,27 @@ def check_worker(browser_type, browser_name, url, cases):
             actual = page.evaluate(WORKER_VERIFY, payload)
             assert actual == expected, (browser_name, name)
             assert page.evaluate(SDK_VERIFY, payload) == expected, (browser_name, "sdk", name)
+        check_invocation_contract(page)
         check_collection_contract(page)
         print(
             f"{browser_name}: {len(cases)} identical Python/WASM results; no network/RNG/clock WASM imports"
         )
     finally:
         browser.close()
+
+
+def check_invocation_contract(page):
+    """Compare the migrated signed fixture and typed failures in the real WASM SDK."""
+    request = (ROOT / "verifier/tests/fixtures/sdk-synthetic-request.json").read_bytes()
+    check = (ROOT / "scripts/browser_invocation_checks.js").read_text()
+    result = page.evaluate(check, {"request": encode(request)})
+    expected = confido_client.verify_request_json(request)
+    assert expected["status"] == "verified"
+    assert result["direct"] == result["envelope"] == expected
+    assert result["support"] == confido_client.supported_profiles()
+    assert result["negativeStatus"] == "invalid_evidence"
+    assert result["negativeReason"] == "quote_binding_invalid"
+    assert len(result["failures"]) == 15
 
 
 def check_collection_contract(page):

@@ -35,6 +35,9 @@ for manifest, target in [
         "web-sys",
         "js-sys",
         "az-snp-vtpm",
+        "confido-client",
+        "ga4gh-sdk",
+        "ga4gh-extension-abi",
     }
     if forbidden:
         raise SystemExit(

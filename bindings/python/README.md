@@ -58,6 +58,12 @@ For independently collected evidence, use `confido_client.verify(...)` with
 the [explicit evidence and context inputs](../../README.md#python-api).
 Invalid offline inputs raise `ValueError`; evidence rejection returns a
 structured result. Live collection and session failures raise `RuntimeError`.
+`verify_request_json(request_bytes)` accepts Confido's canonical invocation
+envelope; `supported_profiles()` returns core-owned versions and assurance scope.
+Offline invocation failures are `VerificationError` (`ValueError` subclass)
+with a string `.kind`. Technical failures use `VerificationInternalError`
+(`RuntimeError` subclass). See the [invocation contract](../../docs/verifier-invocation.md)
+for safe diagnostics and source compatibility details.
 The wheel contains both the Rust verifier and client. The former standalone
 `confido-verifier` distribution is retired; change its import to `confido_client`.
 

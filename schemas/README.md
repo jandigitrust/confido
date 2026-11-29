@@ -33,6 +33,13 @@ also owns challenge generation, deadlines, and reuse prevention. An archive
 does not recreate a live session. Reference publication and publisher approval
 are separate from evidence verification.
 
+The portable `VerificationRequest::from_json` decoder and `verify_request_json`
+entry point implement the invocation envelope. They bound the envelope and each
+decoded field, preserve inner bytes and reject unsupported schemas. Archives
+retain a separate caller-owned decoder. See the
+[invocation reference](../docs/verifier-invocation.md) for typed errors,
+support metadata, exact limits and binding migration.
+
 JSON Schema keywords such as `description`, `format`, and `contentEncoding`
 help document data but do not by themselves establish HTTPS validity, decode
 and appraise evidence, verify a publisher, or enforce application admission.

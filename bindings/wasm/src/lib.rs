@@ -1,4 +1,28 @@
+//! Browser representation checks and safe JavaScript mappings of core errors.
 use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_name = Error)]
+    type VerifierError;
+    #[wasm_bindgen(constructor, js_class = Error)]
+    fn new(message: &str) -> VerifierError;
+    #[wasm_bindgen(method, setter, js_name = kind)]
+    fn set_kind(this: &VerifierError, kind: &str);
+}
+
+fn error(failure: confido::VerificationError) -> JsValue {
+    let error = VerifierError::new(&failure.to_string());
+    error.set_kind(failure.kind().as_str());
+    error.into()
+}
+
+fn internal(failure: impl ToString) -> JsValue {
+    error(
+        confido::VerificationError::new(confido::VerificationErrorKind::Internal)
+            .with_private_details(failure.to_string()),
+    )
+}
 #[wasm_bindgen]
 pub fn verify(
     report: &[u8],
@@ -11,13 +35,14 @@ pub fn verify(
 ) -> Result<String, JsValue> {
     if !evaluation_time.is_finite()
         || evaluation_time.fract() != 0.0
-        || !(0.0..=253402300799.0).contains(&evaluation_time)
+        || evaluation_time.abs() > 9007199254740991.0
     {
-        return Err(JsValue::from_str("Invalid evaluation time"));
+        return Err(error(confido::VerificationError::new(
+            confido::VerificationErrorKind::InvalidContext,
+        )));
     }
-    let nonce: [u8; 32] = expected_nonce
-        .try_into()
-        .map_err(|_| JsValue::from_str("Expected 32-byte nonce"))?;
+    let context =
+        confido::VerificationContext::new(expected_nonce, evaluation_time as i64).map_err(error)?;
     let r = confido::verify(
         confido::VerificationInput {
             report_json: report,
@@ -26,20 +51,25 @@ pub fn verify(
             reference_json: reference,
         },
         policy,
-        &confido::VerificationContext {
-            expected_nonce: nonce,
-            evaluation_unix_seconds: evaluation_time as i64,
-        },
+        &context,
     )
-    .map_err(|e| JsValue::from_str(&e.to_string()))?;
-    serde_json::to_string(&r).map_err(|e| JsValue::from_str(&e.to_string()))
+    .map_err(error)?;
+    serde_json::to_string(&r).map_err(internal)
 }
 #[wasm_bindgen]
 pub fn inspect_requirements(report: &[u8]) -> Result<String, JsValue> {
-    serde_json::to_string(
-        &confido::inspect_requirements(report).map_err(|e| JsValue::from_str(&e.to_string()))?,
-    )
-    .map_err(|e| JsValue::from_str(&e.to_string()))
+    serde_json::to_string(&confido::inspect_requirements(report).map_err(error)?).map_err(internal)
+}
+
+#[wasm_bindgen]
+pub fn verify_request_json(request: &[u8]) -> Result<String, JsValue> {
+    let result = confido::verify_request_json(request).map_err(error)?;
+    serde_json::to_string(&result).map_err(internal)
+}
+
+#[wasm_bindgen]
+pub fn supported_profiles() -> Result<String, JsValue> {
+    serde_json::to_string(&confido::supported_profiles()).map_err(internal)
 }
 
 #[wasm_bindgen]
