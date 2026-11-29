@@ -80,21 +80,6 @@ directory. The SDK build includes target-specific attribution. The
 UI, permissions and runtime manifest. Browser acceptance is documented in the
 [extension guide](extension/README.md#tests).
 
-## CLI releases
-
-The [RPM workflow](.github/workflows/release.yml) builds and publishes only when
-a push to `main` changes the package to a final version in `cli/Cargo.toml`.
-Prereleases do not create an RPM or GitHub Release. The RPM spec uses
-`0.2.1~alpha.1` for the current prerelease. Choose an unused
-version and update the lockfile in the release PR. The workflow creates
-`v<version>` at that main revision. Tags and manual runs do not release an RPM;
-existing release assets are not overwritten. RPM and Python versions are
-independent.
-
-The existing self-hosted Fedora 39 x86_64 runner must support Node 24 actions,
-Python 3.11+ and rustup; dependency installation uses `sudo dnf`. The package
-split does not establish support on additional platforms.
-
 ## Verification ownership
 
 Rust tests that need private functions live in the owning module: short tests

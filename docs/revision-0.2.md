@@ -123,8 +123,8 @@ the automated Actions OIDC path remains pending. See the
 [independent rerun checklist](revision/rerun.md).
 
 The signed checkpoint records the reviewed source and the Linux attribution
-archives. RPM creation and independent acceptance still require their own
-checks before publication. Attestor retains shared history from this checkpoint;
+archives. Independent acceptance still requires its own checks before
+publication. Attestor retains shared history from this checkpoint;
 a release tag and package publication are separate steps. The dated
 acceptance records identify the source fingerprints used in those runs and do
 not certify later executable edits.

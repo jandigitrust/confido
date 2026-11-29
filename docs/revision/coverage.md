@@ -43,7 +43,7 @@ transport or application-admission claims to the public deployment.
 
 - Repository and package metadata declare Apache-2.0; third-party attribution
   and release artifacts still need final review before publication. The local
-  attribution archives passed, but RPM construction was not run on this VM.
+  attribution archives passed.
 - AMD revocation and security-advisory updates are not automatic. The minimum
   TCB and launch measurement are operator-enrolled baselines.
 - Guest collector behavior, TLS key custody, enrollment integrity and

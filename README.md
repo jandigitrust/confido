@@ -36,7 +36,7 @@ flowchart BT
 | [Evidence core](https://github.com/teraveri/evidence/tree/main/core) | Shared SNP/HCL/quote parsing and collected-snapshot consistency checks |
 | [`verifier/`](verifier/README.md) | Portable synchronous verifier, policy and reference appraisal; Rust crate `confido` |
 | [`client/`](client/README.md) | Rust `confido-client`: collection, appraisal and peer authentication |
-| [`cli/`](cli/README.md) | Command adapter and RPM packaging |
+| [`cli/`](cli/README.md) | Command adapter for the native client |
 | [`bindings/python/`](bindings/python/README.md) | One `confido-client` wheel / `confido_client` import for offline and live work |
 | [`bindings/wasm/`](bindings/wasm/README.md) | One browser SDK: WASM verifier with JavaScript offline and live APIs |
 | [`extension/`](extension/README.md) | Local WASM worker, policy import, archive replay, permitted live retrieval |

@@ -113,6 +113,10 @@ class ReleaseGateTests(unittest.TestCase):
                        check=True, capture_output=True)
         self.assertEqual(output.read_text(), "publish=true\nversion=0.3.0\n")
         output.unlink()
+        process = subprocess.run([sys.executable, str(script), "--component", "cli"],
+                                 cwd=self.root, env=env, capture_output=True)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertFalse(output.exists())
         event.write_text('{}')
         process = subprocess.run([sys.executable, str(script)], cwd=self.root, env=env,
                                  capture_output=True)
@@ -123,26 +127,3 @@ class ReleaseGateTests(unittest.TestCase):
         self.write_version("0.3.0")
         with self.assertRaises(subprocess.CalledProcessError):
             release_decision(self.root, "push", "refs/heads/main", "f" * 40)
-
-    def test_cli_uses_its_own_version_history(self):
-        self.write_version("0.3.0")
-        (self.root / "cli").mkdir()
-        manifest = self.root / "cli/Cargo.toml"
-        manifest.write_text('[package]\nname = "confido-cli"\nversion = "0.2.0"\n')
-        self.git("add", ".")
-        self.git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "CLI version")
-        before = self.git("rev-parse", "HEAD").strip()
-        self.assertEqual(release_decision(self.root, "push", "refs/heads/main", before, "cli"),
-                         ("0.2.0", False))
-        manifest.write_text('[package]\nname = "confido-cli"\nversion = "0.2.1-alpha.1"\n')
-        self.assertEqual(release_decision(self.root, "push", "refs/heads/main", before, "cli"),
-                         ("0.2.1-alpha.1", False))
-        manifest.write_text('[package]\nname = "confido-cli"\nversion = "0.3.0"\n')
-        self.assertEqual(release_decision(self.root, "push", "refs/heads/main", before, "cli"),
-                         ("0.3.0", True))
-        self.assertEqual(release_decision(self.root, "push", "refs/tags/v0.3.0", "", "cli"),
-                         ("0.3.0", False))
-
-        self.git("tag", "v0.3.0")
-        with self.assertRaisesRegex(ValueError, "tag already exists"):
-            release_decision(self.root, "push", "refs/heads/main", before, "cli")

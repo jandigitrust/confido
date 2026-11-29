@@ -12,5 +12,4 @@ cargo build --locked --manifest-path cli/Cargo.toml
 ```
 
 The [command guide](../README.md#cli) lists commands and arguments.
-[`src/commands.rs`](src/commands.rs) owns command parsing and archive files;
-[`specs/confido-cli.spec`](specs/confido-cli.spec) owns RPM packaging.
+[`src/commands.rs`](src/commands.rs) owns command parsing and archive files.
