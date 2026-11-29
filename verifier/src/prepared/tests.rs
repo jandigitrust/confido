@@ -191,13 +191,16 @@ fn prepared_limits_and_context_are_checked_at_their_owners() {
 }
 #[test]
 fn explicit_context_wire_decoder_matches_request_without_an_implicit_clock() {
+    for (nonce, at) in [([3; 32], 0), ([71; 32], 1_750_000_123)] {
+        let bytes = serde_json::to_vec(&json!({
+            "expected_nonce_base64":base64::encode(nonce), "evaluation_unix_seconds":at
+        }))
+        .unwrap();
+        let context = decode_context_json(&bytes).unwrap();
+        assert_eq!(context.expected_nonce, nonce);
+        assert_eq!(context.evaluation_unix_seconds, at);
+    }
     let envelope: Value = serde_json::from_slice(SIGNED).unwrap();
-    let context = decode_context_json(&serde_json::to_vec(&envelope["context"]).unwrap()).unwrap();
-    assert_eq!(context.expected_nonce, request().context.expected_nonce);
-    assert_eq!(
-        context.evaluation_unix_seconds,
-        request().context.evaluation_unix_seconds
-    );
     assert_eq!(
         decode_context_json(br#"{"expected_nonce_base64":"bad","evaluation_unix_seconds":0}"#)
             .unwrap_err()

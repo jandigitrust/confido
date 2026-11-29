@@ -42,6 +42,8 @@ struct Inputs {
     reference: String,
 }
 
+// Shared wire model for both public decoders. Extra fields are invalid, not
+// ignored hints; the raw Rust VerificationContext has a different serde shape.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Context {
