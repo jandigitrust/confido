@@ -129,7 +129,9 @@ fn configuration_carries_only_material_and_policy_and_rejects_invalid_local_inpu
     config["policy"] = json!(base64::encode(b"PRIVATE_BAD_POLICY"));
     let error = PreparedVerifier::from_json(&serde_json::to_vec(&config).unwrap()).unwrap_err();
     assert_eq!(error.kind(), ErrorKind::InvalidPolicy);
-    assert!(!format!("{error:?} {error}").contains("PRIVATE_BAD_POLICY"));
+    let formatted = format!("{error:?} {error}");
+    assert!(!formatted.contains("PRIVATE_BAD_POLICY"));
+    assert!(!formatted.contains(config["policy"].as_str().unwrap()));
     let mut config = configuration();
     config["inputs"]["vcek"] = json!("!");
     assert_eq!(
@@ -202,6 +204,14 @@ fn explicit_context_wire_decoder_matches_request_without_an_implicit_clock() {
             .kind(),
         ErrorKind::InvalidContext
     );
+    let mut unexpected = envelope["context"].clone();
+    unexpected["unexpected"] = json!(true);
+    assert_eq!(
+        decode_context_json(&serde_json::to_vec(&unexpected).unwrap())
+            .unwrap_err()
+            .kind(),
+        ErrorKind::InvalidContext
+    );
     assert_eq!(
         decode_context_json(b"{}").unwrap_err().kind(),
         ErrorKind::InvalidContext
@@ -236,8 +246,21 @@ fn published_sdk_fixtures_cover_positive_negative_and_prepared_invocations() {
 #[test]
 fn prepared_support_is_available_in_rust_without_changing_serialized_metadata() {
     let support = crate::supported_profiles();
+    // Existing public construction and exhaustive destructuring remain valid.
+    let crate::VerifierSupport {
+        profiles,
+        input_schema_versions,
+        policy_schema_versions,
+        scope,
+    } = support;
+    let support = crate::VerifierSupport {
+        profiles,
+        input_schema_versions,
+        policy_schema_versions,
+        scope,
+    };
     assert_eq!(
-        support.configuration_schema_versions,
+        support.configuration_schema_versions(),
         &[CONFIG_SCHEMA_VERSION]
     );
     assert_eq!(

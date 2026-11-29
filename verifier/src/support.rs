@@ -18,11 +18,16 @@ pub struct SupportedProfile {
 pub struct VerifierSupport {
     pub profiles: &'static [SupportedProfile],
     pub input_schema_versions: &'static [u32],
-    /// Rust-only prepared API metadata; existing serialized support is unchanged.
-    #[serde(skip_serializing)]
-    pub configuration_schema_versions: &'static [u32],
     pub policy_schema_versions: &'static [u32],
     pub scope: &'static str,
+}
+
+impl VerifierSupport {
+    /// Rust-only prepared API schemas, without changing this struct's fields or
+    /// existing serialized response.
+    pub fn configuration_schema_versions(&self) -> &'static [u32] {
+        &[crate::CONFIG_SCHEMA_VERSION]
+    }
 }
 
 pub fn supported_profiles() -> VerifierSupport {
@@ -32,7 +37,6 @@ pub fn supported_profiles() -> VerifierSupport {
             wire_versions: &[evidence_protocol::WIRE_VERSION],
         }],
         input_schema_versions: &[INPUT_SCHEMA_VERSION],
-        configuration_schema_versions: &[crate::CONFIG_SCHEMA_VERSION],
         policy_schema_versions: &[POLICY_SCHEMA_VERSION],
         scope: ASSURANCE_SCOPE,
     }

@@ -67,7 +67,8 @@ entry points retain their wire contracts and share the same appraisal function.
 the raw Rust context struct's array-based serde representation. Callers select
 context for every call; there is no implicit clock or freshness claim. Prepared
 objects support concurrent immutable calls and do not cache successful verdicts.
-Configuration-schema support is a Rust metadata field and does not change the
+Configuration-schema support is a `VerifierSupport::configuration_schema_versions()`
+accessor and does not change the
 existing serialized `supported_profiles()` response. This first prepared API is
 exposed in Rust; existing Python/WASM raw/envelope
 entry points are unchanged. SDK native adapters can use the Rust API internally
