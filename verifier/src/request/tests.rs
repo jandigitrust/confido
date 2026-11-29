@@ -330,6 +330,69 @@ fn policy_failures_have_the_same_authoritative_category_on_both_paths() {
 }
 
 #[test]
+fn peer_evidence_cannot_replace_separately_selected_policy_or_context() {
+    // The envelope is an explicit test invocation with its own synthetic root
+    // and expected nonce. Its success does not authorize those values elsewhere.
+    let request = VerificationRequest::from_json(SIGNED).unwrap();
+    assert_eq!(request.verify().unwrap().status, Status::Verified);
+
+    let local_policy = include_bytes!("../../tests/fixtures/verifier-policy-v2.json");
+    let result = crate::verify(request.as_input(), local_policy, &request.context).unwrap();
+    assert_eq!(result.status, Status::InvalidEvidence);
+    assert_eq!(result.reason, "endorsement_chain_invalid");
+    assert_eq!(result.policy_sha256, sha256(local_policy));
+
+    let local_context =
+        VerificationContext::new(&[255; 32], request.context.evaluation_unix_seconds).unwrap();
+    let result = crate::verify(request.as_input(), &request.policy_json, &local_context).unwrap();
+    assert_eq!(result.status, Status::InvalidEvidence);
+    assert_eq!(result.reason, "quote_binding_invalid");
+    assert_eq!(
+        result.expected_nonce_base64,
+        base64::encode(local_context.expected_nonce)
+    );
+}
+
+#[test]
+fn integer_schema_versions_are_classified_without_machine_number_limits() {
+    let huge = "9".repeat(1024);
+    for version in [
+        "0",
+        "-1",
+        "18446744073709551615",
+        "18446744073709551616",
+        huge.as_str(),
+    ] {
+        let bytes = format!("{{\"schema_version\":{version}}}");
+        assert_eq!(
+            verify_request_json(bytes.as_bytes()).unwrap_err().kind(),
+            ErrorKind::UnsupportedVersion
+        );
+        assert_eq!(
+            VerifierPolicy::from_json(bytes.as_bytes())
+                .unwrap_err()
+                .kind(),
+            ErrorKind::UnsupportedVersion
+        );
+    }
+    for version in [
+        "null", "true", "\"2\"", "[]", "{}", "2.0", "2e0", "1e400", "01", "-", "2,",
+    ] {
+        let bytes = format!("{{\"schema_version\":{version}}}");
+        assert_eq!(
+            verify_request_json(bytes.as_bytes()).unwrap_err().kind(),
+            ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            VerifierPolicy::from_json(bytes.as_bytes())
+                .unwrap_err()
+                .kind(),
+            ErrorKind::InvalidPolicy
+        );
+    }
+}
+
+#[test]
 fn envelope_and_each_decoded_field_are_bounded() {
     assert_eq!(
         verify_request_json(&vec![b' '; MAX_BUNDLE + 1])

@@ -344,7 +344,7 @@ def check_invocation_contract(page):
     assert result["support"] == confido_client.supported_profiles()
     assert result["negativeStatus"] == "invalid_evidence"
     assert result["negativeReason"] == "quote_binding_invalid"
-    assert len(result["failures"]) == 15
+    assert len(result["failures"]) == 19
 
 
 def check_collection_contract(page):

@@ -1,6 +1,7 @@
 //! Backend-owned invocation versions and evidence-only assurance metadata.
 use crate::{VerificationError, VerificationErrorKind};
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 
 pub const INPUT_SCHEMA_VERSION: u32 = 2;
 pub const POLICY_SCHEMA_VERSION: u32 = 2;
@@ -41,12 +42,21 @@ pub(crate) fn check_schema_version(
     malformed: VerificationErrorKind,
 ) -> Result<(), VerificationError> {
     #[derive(Deserialize)]
-    struct Version {
-        schema_version: u64,
+    struct Version<'a> {
+        #[serde(borrow)]
+        schema_version: &'a RawValue,
     }
-    let version: Version = serde_json::from_slice(bytes)
+    let version: Version<'_> = serde_json::from_slice(bytes)
         .map_err(|e| VerificationError::new(malformed).with_private_details(e.to_string()))?;
-    if version.schema_version != u64::from(expected) {
+    // Inspect the validated JSON token without a machine-integer conversion:
+    // unsupported integer versions can be arbitrarily large. Other JSON types
+    // and fractional/exponent representations remain malformed invocations.
+    let token = version.schema_version.get();
+    let digits = token.strip_prefix('-').unwrap_or(token);
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(VerificationError::new(malformed));
+    }
+    if token != expected.to_string() {
         return Err(VerificationError::new(
             VerificationErrorKind::UnsupportedVersion,
         ));

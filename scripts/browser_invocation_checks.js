@@ -25,6 +25,12 @@ async input => {
   rejected('invalid_input', () => sdk.verify_request_json(encoded({...envelope, policy: '%%%%'})));
   rejected('invalid_context', () => sdk.verify_request_json(encoded({...envelope, context: null})));
   rejected('unsupported_version', () => sdk.verify_request_json(encoded({...envelope, schema_version: 99})));
+  // Keep the integer token exact rather than round it through a JavaScript number.
+  const hugeVersion = new TextEncoder().encode('{"schema_version":18446744073709551616}');
+  rejected('unsupported_version', () => sdk.verify_request_json(hugeVersion));
+  rejected('unsupported_version', () => sdk.verify_request_json(encoded({
+    ...envelope, policy: sdk.encode(hugeVersion),
+  })));
   rejected('invalid_policy', () => sdk.verify_request_json(encoded({
     ...envelope, policy: sdk.encode(new TextEncoder().encode('PRIVATE_BAD_POLICY')),
   })));
@@ -35,6 +41,21 @@ async input => {
   })));
   rejected('resource_limit', () => sdk.verify(new Uint8Array(4 * 1024 * 1024 + 1),
     ...bytes.slice(1), policy, nonce, at));
+  const maxRequestBytes = 16 * 1024 * 1024;
+  const oversized = new Uint8Array(maxRequestBytes + 1);
+  // Generated wasm-bindgen copying reads .length. The guard must reject the
+  // real byte length before this observable copy attempt, without a WASM OOM.
+  Object.defineProperty(oversized, 'length', {
+    get() { throw Error('Request reached wasm-bindgen copying'); },
+  });
+  rejected('resource_limit', () => sdk.verify_request_json(oversized));
+  rejected('invalid_input', () => sdk.verify_request_json(oversized.subarray(0, maxRequestBytes)));
+  try {
+    sdk.verify_request_json([]);
+    throw Error('Expected TypeError for a non-byte request');
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+  }
   rejected('invalid_context', () => sdk.verify(...bytes, policy, nonce.slice(1), at));
   for (const time of [NaN, Infinity, -Infinity, 0.5, -1, 253402300800, Number.MAX_SAFE_INTEGER + 1]) {
     rejected('invalid_context', () => sdk.verify(...bytes, policy, nonce, time));

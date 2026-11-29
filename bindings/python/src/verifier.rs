@@ -73,6 +73,9 @@ pub fn inspect_requirements(py: Python<'_>, report: &[u8]) -> PyResult<Py<PyAny>
 }
 
 /// Appraise Confido's canonical request envelope using the portable decoder.
+/// The caller must approve its policy and select its expected nonce/time locally.
+/// Do not adopt these values from a peer-supplied envelope. For peer evidence,
+/// use verify with independently supplied local policy and context.
 #[pyfunction]
 pub fn verify_request_json(py: Python<'_>, request: &[u8]) -> PyResult<Py<PyAny>> {
     let result = py

@@ -62,9 +62,18 @@ pub fn inspect_requirements(report: &[u8]) -> Result<String, JsValue> {
 }
 
 #[wasm_bindgen]
+/// Appraise a caller-controlled envelope whose policy and context are approved locally.
+/// Peer evidence must use `verify` with independent local policy and context.
 pub fn verify_request_json(request: &[u8]) -> Result<String, JsValue> {
     let result = confido::verify_request_json(request).map_err(error)?;
     serde_json::to_string(&result).map_err(internal)
+}
+
+/// Let the public JS adapter reject oversized requests before wasm-bindgen copies
+/// their bytes into WASM memory. The portable verifier owns the actual budget.
+#[wasm_bindgen]
+pub fn max_request_json_bytes() -> usize {
+    confido::MAX_BUNDLE
 }
 
 #[wasm_bindgen]

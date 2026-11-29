@@ -60,6 +60,9 @@ Invalid offline inputs raise `ValueError`; evidence rejection returns a
 structured result. Live collection and session failures raise `RuntimeError`.
 `verify_request_json(request_bytes)` accepts Confido's canonical invocation
 envelope; `supported_profiles()` returns core-owned versions and assurance scope.
+The envelope must be caller-controlled with independently approved local policy
+and caller-selected nonce/time. Use `verify` with separate local trust inputs for
+peer evidence; never adopt policy/context from a peer envelope.
 Offline invocation failures are `VerificationError` (`ValueError` subclass)
 with a string `.kind`. Technical failures use `VerificationInternalError`
 (`RuntimeError` subclass). See the [invocation contract](../../docs/verifier-invocation.md)

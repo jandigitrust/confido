@@ -14,6 +14,9 @@ the same verifier. `VerificationRequest::from_json` exposes owned exact bytes fo
 reuse through the borrowed API. `VerificationError::kind()` classifies invocation
 and technical errors; completed negative appraisals remain structured results.
 `supported_profiles()` returns backend-owned versions and assurance scope.
+Invocation envelopes must contain independently approved local policy and
+caller-selected context. Use the raw API for peer evidence with separate local
+trust inputs; an envelope cannot establish trust in its own policy or nonce.
 See the [invocation contract](../docs/verifier-invocation.md) for limits, safe
 diagnostics, binding compatibility and migration from the GA4GH adapter.
 

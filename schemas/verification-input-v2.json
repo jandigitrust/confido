@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "verification-input-v2",
-  "description": "Serialized verifier invocation containing exact input bytes, caller-selected policy bytes, and explicit evaluation context.",
+  "description": "Caller-controlled verifier invocation containing exact input bytes, independently approved local policy bytes, and caller-selected expected nonce/time. The envelope cannot establish trust in its policy or context; do not adopt these values from peer-supplied data.",
   "$comment": "Runtime limits: 16 MiB encoded envelope; decoded report/reference 4 MiB each; decoded chain/VCEK/policy 64 KiB each. Encoded ceilings below also require exact decoded-length checks.",
   "type": "object",
   "properties": {

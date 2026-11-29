@@ -142,6 +142,7 @@ class VerifierTests(unittest.TestCase):
         cases = []
         for key, value, kind in (
             ("schema_version", 99, "unsupported_version"),
+            ("schema_version", 2**100, "unsupported_version"),
             ("context", None, "invalid_context"),
             ("policy", "%%%%", "invalid_input"),
             ("policy", base64.b64encode(b"PRIVATE_BAD_POLICY").decode(), "invalid_policy"),
@@ -152,6 +153,7 @@ class VerifierTests(unittest.TestCase):
         for key, value, kind in (
             ("profile", "unsupported/99", "unsupported_profile"),
             ("schema_version", 99, "unsupported_version"),
+            ("schema_version", 2**100, "unsupported_version"),
         ):
             envelope = json.loads(SIGNED)
             policy = json.loads(base64.b64decode(envelope["policy"]))

@@ -11,6 +11,8 @@ use serde_json::value::RawValue;
 
 /// Owned exact bytes and independent context; decoding does not appraise evidence
 /// or authorize the policy. Public fields support reuse with a new report slice.
+/// The caller must independently approve `policy_json` and select `context`;
+/// obtaining an envelope from a peer does not establish either value as trusted.
 #[derive(Clone, Debug)]
 pub struct VerificationRequest {
     pub report_json: Vec<u8>,
@@ -51,6 +53,7 @@ impl VerificationRequest {
     /// Decode the published envelope, enforcing JSON/base64, field budgets, schema
     /// version and explicit context. Inner bytes are never parsed or reserialized.
     /// Policy validation and appraisal occur only when calling `verify`.
+    /// Decoding never establishes trust in the envelope's policy or context.
     pub fn from_json(bytes: &[u8]) -> Result<Self, VerificationError> {
         if bytes.len() > MAX_BUNDLE {
             return Err(VerificationError::new(ErrorKind::ResourceLimit));
@@ -96,12 +99,23 @@ impl VerificationRequest {
     }
 
     /// Reuses the raw-byte verifier, including all policy and context validation.
+    ///
+    /// The caller must already trust this request's policy and expected context.
+    /// For peer-supplied data, use [`crate::verify`] with independently supplied
+    /// local policy/context instead of adopting those from the envelope.
     pub fn verify(&self) -> Result<VerificationResult, VerificationError> {
         crate::verify(self.as_input(), &self.policy_json, &self.context)
     }
 }
 
 /// Decode and appraise once, returning the typed result for the adapter to serialize.
+///
+/// # Trust boundary
+/// This is a caller-controlled invocation, not a peer evidence document. The
+/// caller must independently approve its policy and select its expected nonce
+/// and evaluation time. A `Verified` result only applies to those supplied values;
+/// the envelope cannot establish their authority. For peer-supplied evidence,
+/// call [`crate::verify`] with independently supplied local policy and context.
 pub fn verify_request_json(bytes: &[u8]) -> Result<VerificationResult, VerificationError> {
     verify_request_with(bytes, crate::verify)
 }

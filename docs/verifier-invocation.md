@@ -2,7 +2,15 @@
 
 The `confido` crate owns request decoding, policy/context validation, input
 budgets, error categories and backend support metadata. The raw-byte API stays
-available. Both entry points return `Result<VerificationResult, VerificationError>`:
+available. Both entry points return `Result<VerificationResult, VerificationError>`.
+
+The invocation envelope must be assembled or approved by the caller. Its policy
+and expected nonce/time are local trust inputs; the envelope does not authenticate
+or authorize them. Never pass a peer-provided envelope to `verify_request_json`
+and interpret `Verified` as appraisal under a different local enrollment or
+challenge. For peer evidence, use `verify` with independently supplied local
+policy/context, as shown in the observer example below. Only evidence and
+collateral bytes may come from that peer; they cannot select trust inputs.
 
 ```rust
 let result = confido::verify_request_json(request_bytes)?;
@@ -19,6 +27,10 @@ raw-byte verifier, which authoritatively validates local policy and context.
 `VerifierPolicy::from_json` supports early configuration validation without an
 appraisal. Unsupported schema versions are rejected before interpreting their
 fields; there is no fallback decoder.
+Integer schema versions outside the supported range, including values larger
+than machine integers, return `UnsupportedVersion`. Schema versions must use
+JSON integer tokens; strings, fractional/exponent notation and other JSON types
+are malformed input/policy.
 
 Report, AMD chain, VCEK, reference and policy bytes survive decoding exactly.
 Result hashes describe those original decoded bytes, including whitespace.
@@ -35,6 +47,8 @@ before allocating decoded buffers. Envelope parsing allocations are bounded
 by the envelope budget. These limits are independent, and boundary values are
 accepted. JSON Schema documents encoded length ceilings; the runtime additionally
 enforces exact decoded lengths and the whole-envelope budget.
+The public browser adapter also checks the byte length before wasm-bindgen can
+allocate/copy a request into WASM memory, using the portable verifier's budget.
 
 Context requires a 32-byte independently selected expected nonce and integral
 Unix evaluation seconds in `0..=253402300799`. Use
