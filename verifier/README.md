@@ -9,6 +9,14 @@ provides live collection through the native client. Browser SDK packaging is
 in `../bindings/wasm`. `make wheel`/`make install` forward to the Python package.
 Legacy connection APIs were removed; see [migration](../docs/migration-0.2.md).
 
+`verify_request_json(bytes)` decodes the published invocation envelope and uses
+the same verifier. `VerificationRequest::from_json` exposes owned exact bytes for
+reuse through the borrowed API. `VerificationError::kind()` classifies invocation
+and technical errors; completed negative appraisals remain structured results.
+`supported_profiles()` returns backend-owned versions and assurance scope.
+See the [invocation contract](../docs/verifier-invocation.md) for limits, safe
+diagnostics, binding compatibility and migration from the GA4GH adapter.
+
 The implementation is split by verification stage: `verify.rs` owns policy
 parsing and orchestration, the pinned `evidence-core` Git dependency decodes
 SNP/HCL and quote structures, `crypto.rs` validates AMD certificate paths,

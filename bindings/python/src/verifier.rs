@@ -1,7 +1,38 @@
 //! Offline verification API exposed by the unified Python SDK.
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-fn error(e: impl ToString) -> PyErr {
-    pyo3::exceptions::PyValueError::new_err(e.to_string())
+
+pyo3::create_exception!(_native, VerificationError, PyValueError);
+pyo3::create_exception!(_native, VerificationInternalError, PyRuntimeError);
+
+/// Preserve ValueError compatibility for invocation failures and expose the core
+/// category without forwarding potentially sensitive parser/provider diagnostics.
+fn error(py: Python<'_>, failure: confido::VerificationError) -> PyErr {
+    let exception = if failure.kind() == confido::VerificationErrorKind::Internal {
+        VerificationInternalError::new_err(failure.to_string())
+    } else {
+        VerificationError::new_err(failure.to_string())
+    };
+    match exception.value(py).setattr("kind", failure.kind().as_str()) {
+        Ok(()) => exception,
+        Err(error) => error,
+    }
+}
+
+fn internal(py: Python<'_>, failure: impl ToString) -> PyErr {
+    error(
+        py,
+        confido::VerificationError::new(confido::VerificationErrorKind::Internal)
+            .with_private_details(failure.to_string()),
+    )
+}
+
+fn json_value(py: Python<'_>, value: &impl serde::Serialize) -> PyResult<Py<PyAny>> {
+    let encoded = serde_json::to_string(value).map_err(|e| internal(py, e))?;
+    Ok(py
+        .import("json")?
+        .call_method1("loads", (encoded,))?
+        .unbind())
 }
 #[pyfunction]
 #[pyo3(signature=(report,amd_chain,vcek,reference,policy,expected_nonce,evaluation_time))]
@@ -17,9 +48,8 @@ pub fn verify(
     expected_nonce: &[u8],
     evaluation_time: i64,
 ) -> PyResult<Py<PyAny>> {
-    let nonce: [u8; 32] = expected_nonce
-        .try_into()
-        .map_err(|_| error("Expected 32-byte nonce"))?;
+    let context = confido::VerificationContext::new(expected_nonce, evaluation_time)
+        .map_err(|e| error(py, e))?;
     let r = py
         .detach(|| {
             confido::verify(
@@ -30,21 +60,28 @@ pub fn verify(
                     reference_json: reference,
                 },
                 policy,
-                &confido::VerificationContext {
-                    expected_nonce: nonce,
-                    evaluation_unix_seconds: evaluation_time,
-                },
+                &context,
             )
         })
-        .map_err(error)?;
-    let s = serde_json::to_string(&r).map_err(error)?;
-    Ok(py.import("json")?.call_method1("loads", (s,))?.unbind())
+        .map_err(|e| error(py, e))?;
+    json_value(py, &r)
 }
 #[pyfunction]
 pub fn inspect_requirements(py: Python<'_>, report: &[u8]) -> PyResult<Py<PyAny>> {
-    let r = confido::inspect_requirements(report).map_err(error)?;
-    Ok(py
-        .import("json")?
-        .call_method1("loads", (serde_json::to_string(&r).map_err(error)?,))?
-        .unbind())
+    let r = confido::inspect_requirements(report).map_err(|e| error(py, e))?;
+    json_value(py, &r)
+}
+
+/// Appraise Confido's canonical request envelope using the portable decoder.
+#[pyfunction]
+pub fn verify_request_json(py: Python<'_>, request: &[u8]) -> PyResult<Py<PyAny>> {
+    let result = py
+        .detach(|| confido::verify_request_json(request))
+        .map_err(|e| error(py, e))?;
+    json_value(py, &result)
+}
+
+#[pyfunction]
+pub fn supported_profiles(py: Python<'_>) -> PyResult<Py<PyAny>> {
+    json_value(py, &confido::supported_profiles())
 }

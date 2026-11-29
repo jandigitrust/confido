@@ -88,14 +88,6 @@ pub struct VerificationResult {
     pub coverage: Value,
     pub limitations: Vec<String>,
 }
-#[derive(Debug)]
-pub struct VerificationError(pub String);
-impl std::fmt::Display for VerificationError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-impl std::error::Error for VerificationError {}
 impl VerificationResult {
     pub(crate) fn pass(&mut self, stage: Stage, detail: &str) {
         self.checks.push(Check {

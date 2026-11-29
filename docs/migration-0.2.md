@@ -13,6 +13,12 @@ for the distinct version boundaries.
 
 ## Update callers
 
+The [portable invocation follow-up](verifier-invocation.md) adds a canonical
+bounded request decoder, typed error categories and backend support metadata.
+Rust tuple-error construction/field access changes; Python retains `ValueError`
+compatibility with a `.kind`, while WASM now throws `Error` objects with `.kind`.
+Raw-byte verification and completed negative appraisals retain their contract.
+
 | Earlier development API | Confido 0.2 replacement |
 | --- | --- |
 | `confido-atls`, `import confido` | `confido-client`, `import confido_client` |

@@ -1,13 +1,22 @@
 //! Deterministic, local evidence verification. No connection or admission API.
 mod crypto;
+mod error;
 mod pcr;
 mod reference;
+pub mod request;
 mod result;
+mod support;
 mod verify;
+pub use error::{VerificationError, VerificationErrorKind};
 pub(crate) use evidence_core::formats;
 pub use evidence_core::verify_snapshot;
 pub use evidence_protocol as protocol;
-pub use result::{Check, Status, VerificationError, VerificationResult};
+pub use request::{verify_request_json, VerificationRequest};
+pub use result::{Check, Status, VerificationResult};
+pub use support::{
+    supported_profiles, SupportedProfile, VerifierSupport, ASSURANCE_SCOPE, INPUT_SCHEMA_VERSION,
+    POLICY_SCHEMA_VERSION,
+};
 pub use verify::*;
 
 /// Build identity is separate from deterministic verification results.

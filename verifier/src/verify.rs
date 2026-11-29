@@ -1,6 +1,6 @@
 use crate::{
     crypto, formats, reference::ReferenceValues, result::Stage, Status, VerificationError,
-    VerificationResult,
+    VerificationErrorKind as ErrorKind, VerificationResult, ASSURANCE_SCOPE, POLICY_SCHEMA_VERSION,
 };
 use evidence_protocol::{AttestationResponse, EvidenceEnvelope, PROFILE, WIRE_VERSION};
 use serde::{Deserialize, Serialize};
@@ -36,7 +36,24 @@ pub struct VerifierPolicy {
     pub reference: Reference,
 }
 impl VerifierPolicy {
-    pub fn validate(&self) -> Result<(), String> {
+    /// Decode and validate a bounded, locally selected policy without changing its bytes.
+    pub fn from_json(bytes: &[u8]) -> Result<Self, VerificationError> {
+        if bytes.len() > MAX_METADATA {
+            return Err(VerificationError::new(ErrorKind::ResourceLimit));
+        }
+        crate::support::check_schema_version(
+            bytes,
+            POLICY_SCHEMA_VERSION,
+            ErrorKind::InvalidPolicy,
+        )?;
+        let policy: Self = serde_json::from_slice(bytes).map_err(|e| {
+            VerificationError::new(ErrorKind::InvalidPolicy).with_private_details(e.to_string())
+        })?;
+        policy.validate()?;
+        Ok(policy)
+    }
+
+    pub fn validate(&self) -> Result<(), VerificationError> {
         fn hex(s: &str, n: usize) -> bool {
             s.len() == n
                 && s.bytes()
@@ -49,11 +66,14 @@ impl VerifierPolicy {
                 && s.bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
         }
-        if self.schema_version != 2
-            || self.profile != PROFILE
-            || !["Milan", "Genoa"].contains(&self.platform.product.as_str())
-        {
-            return Err("Unsupported verifier policy/profile".into());
+        if self.schema_version != POLICY_SCHEMA_VERSION {
+            return Err(VerificationError::new(ErrorKind::UnsupportedVersion));
+        }
+        if self.profile != PROFILE {
+            return Err(VerificationError::new(ErrorKind::UnsupportedProfile));
+        }
+        if !["Milan", "Genoa"].contains(&self.platform.product.as_str()) {
+            return Err(VerificationError::new(ErrorKind::InvalidPolicy));
         }
         if !hex(&self.platform.ark_sha256, 64)
             || !hex(&self.platform.launch_measurement, 96)
@@ -63,22 +83,47 @@ impl VerifierPolicy {
             || !self.reference.repository.split('/').all(safe)
             || !self.reference.path.split('/').all(safe)
         {
-            return Err("Invalid root/platform/reference enrollment".into());
+            return Err(VerificationError::new(ErrorKind::InvalidPolicy));
         }
         Ok(())
     }
 }
+#[derive(Clone, Copy, Debug)]
 pub struct VerificationInput<'a> {
     pub report_json: &'a [u8],
     pub amd_chain_pem: &'a [u8],
     pub vcek_der: &'a [u8],
     pub reference_json: &'a [u8],
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VerificationContext {
     pub expected_nonce: [u8; 32],
     pub evaluation_unix_seconds: i64,
+}
+impl VerificationContext {
+    /// Construct context at a byte/language boundary; no clock or nonce is inferred.
+    pub fn new(
+        expected_nonce: &[u8],
+        evaluation_unix_seconds: i64,
+    ) -> Result<Self, VerificationError> {
+        let expected_nonce = expected_nonce
+            .try_into()
+            .map_err(|_| VerificationError::new(ErrorKind::InvalidContext))?;
+        let context = Self {
+            expected_nonce,
+            evaluation_unix_seconds,
+        };
+        context.validate()?;
+        Ok(context)
+    }
+
+    pub fn validate(&self) -> Result<(), VerificationError> {
+        if !(0..=253402300799).contains(&self.evaluation_unix_seconds) {
+            return Err(VerificationError::new(ErrorKind::InvalidContext));
+        }
+        Ok(())
+    }
 }
 #[derive(Serialize)]
 pub struct Requirements {
@@ -90,17 +135,25 @@ pub struct Requirements {
 }
 pub fn inspect_requirements(report_json: &[u8]) -> Result<Requirements, VerificationError> {
     if report_json.len() > MAX_BODY {
-        return Err(VerificationError("Report exceeds limit".into()));
+        return Err(VerificationError::new(ErrorKind::ResourceLimit));
     }
-    let response: AttestationResponse =
-        serde_json::from_slice(report_json).map_err(|e| VerificationError(e.to_string()))?;
-    if !response.envelope.is_supported() {
-        return Err(VerificationError(
-            "Unsupported report profile/version".into(),
-        ));
+    let envelope: EvidenceEnvelope = serde_json::from_slice(report_json).map_err(|e| {
+        VerificationError::new(ErrorKind::InvalidInput).with_private_details(e.to_string())
+    })?;
+    if envelope.profile != PROFILE {
+        return Err(VerificationError::new(ErrorKind::UnsupportedProfile));
     }
-    let snp = formats::snp(&response.evidence.report).map_err(VerificationError)?;
-    let product = snp.product_hint().map_err(VerificationError)?;
+    if envelope.wire_version != WIRE_VERSION {
+        return Err(VerificationError::new(ErrorKind::UnsupportedVersion));
+    }
+    let response: AttestationResponse = serde_json::from_slice(report_json).map_err(|e| {
+        VerificationError::new(ErrorKind::InvalidInput).with_private_details(e.to_string())
+    })?;
+    let snp = formats::snp(&response.evidence.report)
+        .map_err(|e| VerificationError::new(ErrorKind::InvalidInput).with_private_details(e))?;
+    let product = snp.product_hint().map_err(|e| {
+        VerificationError::new(ErrorKind::UnsupportedProfile).with_private_details(e)
+    })?;
     Ok(Requirements {
         trusted: false,
         profile: PROFILE.into(),
@@ -109,6 +162,8 @@ pub fn inspect_requirements(report_json: &[u8]) -> Result<Requirements, Verifica
         tcb: snp.tcb,
     })
 }
+/// Appraise exact input bytes against local policy and explicit context.
+/// Invocation errors are typed; rejected or incomplete evidence is an `Ok` result.
 pub fn verify(
     input: VerificationInput<'_>,
     policy_json: &[u8],
@@ -120,19 +175,13 @@ pub fn verify(
         || input.vcek_der.len() > MAX_METADATA
         || policy_json.len() > MAX_METADATA
     {
-        return Err(VerificationError("Input exceeds size limit".into()));
+        return Err(VerificationError::new(ErrorKind::ResourceLimit));
     }
-    if !(0..=253402300799).contains(&context.evaluation_unix_seconds) {
-        return Err(VerificationError(
-            "Evaluation time outside supported range".into(),
-        ));
-    }
-    let p: VerifierPolicy =
-        serde_json::from_slice(policy_json).map_err(|e| VerificationError(e.to_string()))?;
-    p.validate().map_err(VerificationError)?;
+    context.validate()?;
+    let p = VerifierPolicy::from_json(policy_json)?;
     let mut r = VerificationResult {
         schema_version: 2,
-        scope: "evidence_only".into(),
+        scope: ASSURANCE_SCOPE.into(),
         status: Status::InvalidEvidence,
         reason: "not_evaluated".into(),
         profile: PROFILE.into(),

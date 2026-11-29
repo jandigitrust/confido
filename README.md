@@ -102,6 +102,9 @@ result = confido_client.verify(
 caller-owned KDS retrieval. It never fetches anything. Invalid policy/context or
 outer size limits raise `ValueError`; evidence rejection is a structured result.
 The Rust API has the same inputs via `VerificationInput` and `VerificationContext`.
+Rust, Python and browser APIs also expose `verify_request_json` for the canonical
+bounded envelope and `supported_profiles` for backend metadata. Invocation errors
+have semantic categories; see the [invocation contract](docs/verifier-invocation.md).
 The browser SDK accepts `Uint8Array` inputs and returns JavaScript objects.
 Use `confido_client.appraise(origin, policy)` for native collection, followed by
 `attempt.authenticate_peer()` when the application requires the attested peer.
