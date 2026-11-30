@@ -31,7 +31,7 @@ base64 = "0.23"
 cc = "1"
 # Adapter-only compilation dependency; root workspace resolution can still
 # fetch this pinned Git source, including for SDK/CLI-only source builds.
-confido-core = { package = "confido", git = "https://github.com/jandigitrust/confido", rev = "40e01f420bd7ce62967c8ef6ecf01f44f3de6ff2" }
+confido-core = { package = "confido", git = "https://github.com/jandigitrust/confido", rev = "0db9e03fc841e1da2cd2bff3514fe6e341cc2669" }
 clap = "4"
 dirs = "7"
 env_logger = "0.11.5"

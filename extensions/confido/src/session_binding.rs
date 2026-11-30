@@ -6,6 +6,11 @@ use ga4gh_extension_protocol::connection::{
 use ring::rand::SecureRandom;
 use serde::Deserialize;
 
+// This adapter owns the compatibility protocol identifiers; the portable
+// Confido component defaults to its own application-independent fixture.
+const FIXTURE_PROFILE: &str = "ga4gh-sdk-fixture-v1";
+const EXPORTER_LABEL: &str = "EXPORTER-ga4gh-sdk-fixture-v1";
+
 /// Adapter-owned statuses; these semantics never enter the generic SDK.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
@@ -38,8 +43,15 @@ pub struct SessionBinding {
 }
 impl SessionBinding {
     pub fn new(settings: Settings) -> Result<Self, SessionError> {
-        let verifier = core::SessionBinding::new(&settings.profile, settings.verification_key)
-            .map_err(status)?;
+        if settings.profile != FIXTURE_PROFILE {
+            return Err(SessionError::Unsupported);
+        }
+        let verifier = core::SessionBinding::with_fixture_profile(
+            FIXTURE_PROFILE,
+            EXPORTER_LABEL,
+            settings.verification_key,
+        )
+        .map_err(status)?;
         if settings.bootstrap_path.is_empty()
             || settings
                 .root_certificate_pem
@@ -61,7 +73,7 @@ impl SessionBinding {
             .map_err(status)?;
         Ok(Plan {
             exporter: Exporter {
-                label: pending.exporter.label.to_owned(),
+                label: pending.exporter.label,
                 context: pending.exporter.context,
                 length: pending.exporter.length,
             },
@@ -113,6 +125,7 @@ impl SessionBinding {
 
 fn status(error: BindingError) -> SessionError {
     match error {
+        BindingError::InvalidProfile => SessionError::Configuration,
         BindingError::MissingEvidence => SessionError::MissingEvidence,
         BindingError::MalformedEvidence => SessionError::MalformedEvidence,
         BindingError::BindingMismatch => SessionError::BindingMismatch,
@@ -122,5 +135,37 @@ fn status(error: BindingError) -> SessionError {
             SessionError::Unsupported
         }
         _ => SessionError::Technical,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn consumer_profile_preserves_original_wire_bytes() {
+        let binding =
+            core::SessionBinding::with_fixture_profile(FIXTURE_PROFILE, EXPORTER_LABEL, [0; 32])
+                .unwrap();
+        let pending = binding
+            .prepare("https://service.example:443", [1; 32])
+            .unwrap();
+        assert_eq!(pending.exporter.label, "EXPORTER-ga4gh-sdk-fixture-v1");
+        assert_eq!(pending.exporter.length, 32);
+        assert_eq!(pending.exporter.context, br#"["ga4gh-sdk-fixture-v1","server","https://service.example:443",[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]]"#);
+        assert_eq!(pending.request_body, br#"{"challenge":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"profile":"ga4gh-sdk-fixture-v1"}"#);
+        assert_eq!(
+            pending.state,
+            br#"{"challenge":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}"#
+        );
+        assert!(matches!(
+            SessionBinding::new(Settings {
+                profile: core::FIXTURE_PROFILE.to_owned(),
+                bootstrap_path: "attest".to_owned(),
+                verification_key: [0; 32],
+                root_certificate_pem: None,
+            }),
+            Err(SessionError::Unsupported)
+        ));
     }
 }
