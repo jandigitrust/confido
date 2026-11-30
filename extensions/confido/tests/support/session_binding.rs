@@ -3,7 +3,7 @@
 //! are generated in memory; no private keys or evidence are written to disk.
 #![allow(dead_code)]
 
-#[path = "../../src/session_binding.rs"]
+#[path = "legacy_session_binding.rs"]
 pub mod session_binding;
 use ga4gh_sdk::utils::{configuration::Configuration, extension_manager::ExtensionManager};
 use ring::signature::KeyPair;
