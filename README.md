@@ -11,6 +11,11 @@ expected nonce and explicit evaluation time. It returns an `evidence_only`
 result. Native clients can additionally authenticate the live HTTPS peer;
 application identity, policy selection and admission remain with the caller.
 
+An experimental Rust [session-binding component](docs/session-binding.md) also
+verifies a signed TLS-exporter fixture through a portable byte API. It preserves
+the GA4GH extension's fixture protocol; it provides no TEE assurance and requires
+caller-owned TLS 1.3 transport and fresh challenge state.
+
 The supported `azure-snp-vtpm-ima/1` profile checks an AMD-signed report from
 an Azure confidential VM, links it to a virtual TPM quote, and compares the
 measured boot and kernel-module state with caller-approved reference values.
@@ -147,7 +152,8 @@ macOS/Xcode and is not certified by Linux browser tests.
 A matched challenge does not itself establish freshness. The caller owns nonce
 creation, deadlines and reuse prevention. A certificate-bound quote does not
 prove that certificate belongs to the observed TLS connection. **TLS session
-binding and relay resistance are unsupported.** Native callers must authenticate
+binding and relay resistance for TEE evidence are unsupported.** The experimental
+signed fixture API does not change that assurance. Native callers must authenticate
 their actual peer separately before credentials or prompts.
 
 The enrolled reference covers boot aggregate/kernel modules, not applications,

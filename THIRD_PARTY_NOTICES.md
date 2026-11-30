@@ -5,6 +5,12 @@ replace the licences, copyright notices, or attribution requirements of dependen
 
 ## Preserved source material
 
+- `verifier/src/session_binding.rs` and `verifier/src/session_binding/fixture.rs`
+  are adapted from the Apache-2.0
+  [GA4GH Confido extension at a8e5cfa40d56](https://github.com/ga4gh/ga4gh-sdk/tree/a8e5cfa40d56453a12778d10d0843d9b99a09188/extensions/confido/src).
+  The separate import commit preserves both original files byte for byte;
+  [the component reference](docs/session-binding.md#source-continuity-and-decision)
+  records the source branch and subsequent portable adaptation.
 - The invocation decoder in `verifier/src/request.rs`, its contract tests and
   `verifier/tests/fixtures/sdk-synthetic-request.json` are adapted from
   [GA4GH SDK's Confido extension](https://github.com/ga4gh/ga4gh-sdk/tree/d73ff1b541bfcb28e4d57f8ab047cccdca64570e/extensions/confido),

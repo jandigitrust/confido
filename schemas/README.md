@@ -17,6 +17,10 @@ The cooperating [Confidential AI example](https://github.com/genxnetwork/confide
 owns its application policy and decision schemas. Confido does not select an
 HTTPS origin or issue an application admission decision.
 
+The experimental Rust-only signed session-binding fixture has a separate
+[wire and adapter contract](../docs/session-binding.md). It does not use these
+SNP invocation/result/archive schemas or extend their assurance scope.
+
 ## Version and trust boundaries
 
 Package versions are recorded in the owning Cargo manifests and the

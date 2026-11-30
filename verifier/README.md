@@ -9,6 +9,11 @@ provides live collection through the native client. Browser SDK packaging is
 in `../bindings/wasm`. `make wheel`/`make install` forward to the Python package.
 Legacy connection APIs were removed; see [migration](../docs/migration-0.2.md).
 
+The independent experimental `session_binding` Rust module prepares and verifies
+the existing GA4GH signed fixture using caller-supplied challenge and TLS context.
+It has no TLS/HTTP dependency and provides no TEE or admission guarantee. See
+[the contract and adapter mapping](../docs/session-binding.md).
+
 `verify_request_json(bytes)` decodes the published invocation envelope and uses
 the same verifier. `VerificationRequest::from_json` exposes owned exact bytes for
 reuse through the borrowed API. `VerificationError::kind()` classifies invocation

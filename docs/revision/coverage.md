@@ -34,7 +34,8 @@ transport or application-admission claims to the public deployment.
 | Local appraisal under provisional 3-second target | installed Python wheel with local inputs | 30 Genoa replays, p95 2.85 ms in the latest local run; network excluded | target met for this local workload only |
 | Frozen container on the direct endpoint | application Docker build and runtime manifest | current Genoa match/mismatch in both installed wheel and rebuilt local image; image digest in acceptance record | implemented and locally accepted |
 | Public 0.2.0 deployment promotion | Flint-owned Nginx routing; Attestor-owned collector unit | native application acceptance used isolated listeners; public browser evidence-only delivery was checked separately on 2026-11-25 | public application configuration review and promotion remain pending |
-| TLS session binding / relay resistance | no binder | none | unsupported |
+| Signed TLS-exporter fixture binding | `verifier/src/session_binding{,/fixture}.rs` | public Rust API tests with independent commitment/signing and original wire vectors | experimental Rust API; caller supplies trusted TLS 1.3 context; no TEE assurance |
+| TLS session binding / relay resistance for TEE evidence | no production TEE binder | none | unsupported; signed fixture does not extend the SNP evidence profile |
 | Full application/model/GPU measurement or external inference validation | current IMA log lacks this coverage | enrolled log: one boot aggregate + 44 kernel modules; downstream synthetic | unsupported |
 | Server-enforced capabilities / continuous trust epochs / restoration | roadmap | none | planned |
 | Independent evaluator reproduction | rerun checklist | non-implementer identity/sign-off pending | planned |

@@ -1,4 +1,4 @@
-//! Deterministic, local evidence verification. No connection or admission API.
+//! Deterministic, local evidence and fixture binding verification. No I/O or admission.
 mod crypto;
 mod error;
 mod pcr;
@@ -6,6 +6,7 @@ mod prepared;
 mod reference;
 pub mod request;
 mod result;
+pub mod session_binding;
 mod support;
 mod verify;
 pub use error::{VerificationError, VerificationErrorKind};

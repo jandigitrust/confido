@@ -1,32 +1,34 @@
-//! Signed fixture evidence, owned by the Confido adapter. No TEE guarantees.
-use super::{BindingContext, SessionError as Failure};
+//! Original signed fixture transcript. This profile provides no TEE guarantees.
+use super::{BindingContext, BindingError as Failure, FIXTURE_PROFILE as PROFILE};
+use ring::digest;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
-pub const PROFILE: &str = "ga4gh-sdk-fixture-v1";
-pub const EXPORTER_LABEL: &str = "EXPORTER-ga4gh-sdk-fixture-v1";
-pub fn commitment(context: &BindingContext) -> [u8; 32] {
-    let mut hash = Sha256::new();
+pub(super) const EXPORTER_LABEL: &str = "EXPORTER-ga4gh-sdk-fixture-v1";
+fn commitment(context: &BindingContext) -> [u8; 32] {
+    let mut hash = digest::Context::new(&digest::SHA256);
     hash.update(PROFILE.as_bytes());
-    hash.update(context.challenge);
-    hash.update(context.exporter);
-    hash.update(context.peer_certificate_sha256);
-    hash.finalize().into()
+    hash.update(&context.challenge);
+    hash.update(&context.exporter);
+    hash.update(&context.peer_certificate_sha256);
+    hash.finish()
+        .as_ref()
+        .try_into()
+        .expect("SHA-256 is 32 bytes")
 }
-pub fn signing_input(binding: &[u8; 32], approved: bool) -> Vec<u8> {
+fn signing_input(binding: &[u8; 32], approved: bool) -> Vec<u8> {
     serde_json::to_vec(&(PROFILE, binding, approved)).expect("fixed tuple is serializable")
 }
-pub struct FixtureVerifier {
+pub(super) struct FixtureVerifier {
     key: [u8; 32],
 }
 impl FixtureVerifier {
-    pub fn new(key: [u8; 32]) -> Self {
+    pub(super) fn new(key: [u8; 32]) -> Self {
         Self { key }
     }
-    pub fn verify(&self, expected: &BindingContext, evidence: &[u8]) -> Result<(), Failure> {
+    pub(super) fn verify(&self, expected: &BindingContext, evidence: &[u8]) -> Result<(), Failure> {
         let evidence: Evidence =
             serde_json::from_slice(evidence).map_err(|_| Failure::MalformedEvidence)?;
         if evidence.profile != PROFILE {
-            return Err(Failure::Unsupported);
+            return Err(Failure::UnsupportedProfile);
         }
         ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, self.key)
             .verify(
