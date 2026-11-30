@@ -36,9 +36,9 @@ for manifest, target in [
         "js-sys",
         "az-snp-vtpm",
         "confido-client",
-        "ga4gh-sdk",
-        "ga4gh-extension-abi",
     }
+    # Application-adapter packages belong to consumers, not the portable verifier.
+    forbidden.update(name for name in names if name.startswith("ga4gh-"))
     if forbidden:
         raise SystemExit(
             f"{manifest}: forbidden verifier dependencies {sorted(forbidden)}"

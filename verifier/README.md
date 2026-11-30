@@ -10,9 +10,9 @@ in `../bindings/wasm`. `make wheel`/`make install` forward to the Python package
 Legacy connection APIs were removed; see [migration](../docs/migration-0.2.md).
 
 The independent experimental `session_binding` Rust module prepares and verifies
-the existing GA4GH signed fixture using caller-supplied challenge and TLS context.
+a signed fixture using caller-supplied challenge and TLS context.
 It has no TLS/HTTP dependency and provides no TEE or admission guarantee. See
-[the contract and adapter mapping](../docs/session-binding.md).
+[the protocol and caller contract](../docs/session-binding.md).
 
 `verify_request_json(bytes)` decodes the published invocation envelope and uses
 the same verifier. `VerificationRequest::from_json` exposes owned exact bytes for
@@ -23,7 +23,7 @@ Invocation envelopes must contain independently approved local policy and
 caller-selected context. Use the raw API for peer evidence with separate local
 trust inputs; an envelope cannot establish trust in its own policy or nonce.
 See the [invocation contract](../docs/verifier-invocation.md) for limits, safe
-diagnostics, binding compatibility and migration from the GA4GH adapter.
+diagnostics and embedding in application adapters.
 
 The implementation is split by verification stage: `verify.rs` owns policy
 parsing and orchestration, the pinned `evidence-core` Git dependency decodes

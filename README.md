@@ -12,9 +12,10 @@ result. Native clients can additionally authenticate the live HTTPS peer;
 application identity, policy selection and admission remain with the caller.
 
 An experimental Rust [session-binding component](docs/session-binding.md) also
-verifies a signed TLS-exporter fixture through a portable byte API. It preserves
-the GA4GH extension's fixture protocol; it provides no TEE assurance and requires
-caller-owned TLS 1.3 transport and fresh challenge state.
+verifies a signed TLS-exporter fixture through a portable byte API. It supplies
+Confido's default fixture protocol and accepts explicit caller-owned fixture
+parameters. It provides no TEE assurance and requires caller-owned TLS 1.3
+transport and fresh challenge state.
 
 The supported `azure-snp-vtpm-ima/1` profile checks an AMD-signed report from
 an Azure confidential VM, links it to a virtual TPM quote, and compares the

@@ -10,7 +10,7 @@
 //! # fn exchange(origin: &str, fresh_challenge: [u8; 32], approved_key: [u8; 32],
 //! # negotiated_version: u16, exporter: &[u8], peer_der: &[u8], response: &[u8])
 //! # -> Result<(), Box<dyn std::error::Error>> {
-//! let binding = SessionBinding::new(FIXTURE_PROFILE, approved_key)?;
+//! let binding = SessionBinding::new(approved_key);
 //! let pending = binding.prepare(origin, fresh_challenge)?;
 //! // Transport uses pending.exporter and sends pending.request_body on that TLS
 //! // connection. It supplies the resulting local context and bounded response.
@@ -29,8 +29,10 @@ use ring::digest;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// Existing fixture wire identifier, retained for GA4GH interoperability.
-pub const FIXTURE_PROFILE: &str = "ga4gh-sdk-fixture-v1";
+/// Confido's signed-fixture wire identifier. This profile provides no TEE assurance.
+pub const FIXTURE_PROFILE: &str = "confido-binding-fixture-v1";
+/// Ordinary TLS exporter label for Confido's signed fixture.
+pub const FIXTURE_EXPORTER_LABEL: &str = "EXPORTER-confido-binding-fixture-v1";
 /// Negotiated TLS 1.3 version from RFC 8446, not the record's legacy version.
 pub const TLS_1_3: u16 = 0x0304;
 /// Byte budget for each evidence, local-state and peer-certificate input.
@@ -47,6 +49,7 @@ pub enum BindingError {
     BindingMismatch,
     InvalidSignature,
     Rejected,
+    InvalidProfile,
     UnsupportedProfile,
     UnsupportedTlsVersion,
     InvalidContext,
@@ -63,6 +66,7 @@ impl BindingError {
             Self::BindingMismatch => "binding_mismatch",
             Self::InvalidSignature => "invalid_signature",
             Self::Rejected => "rejected",
+            Self::InvalidProfile => "invalid_profile",
             Self::UnsupportedProfile => "unsupported_profile",
             Self::UnsupportedTlsVersion => "unsupported_tls_version",
             Self::InvalidContext => "invalid_context",
@@ -83,7 +87,7 @@ impl std::error::Error for BindingError {}
 /// Parameters for the ordinary TLS-Exporter defined in RFC 8446 section 7.5.
 /// Use the exact context bytes, with no additional encoding or hashing.
 pub struct ExporterRequest {
-    pub label: &'static str,
+    pub label: String,
     pub context: Vec<u8>,
     pub length: usize,
 }
@@ -91,7 +95,7 @@ pub struct ExporterRequest {
 impl fmt::Debug for ExporterRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ExporterRequest")
-            .field("label", &self.label)
+            .field("label_bytes", &self.label.len())
             .field("context_bytes", &self.context.len())
             .field("length", &self.length)
             .finish()
@@ -139,29 +143,38 @@ impl fmt::Debug for TlsContext<'_> {
 
 /// The signed fixture matched this call's local binding context and was approved.
 /// This is neither TEE appraisal nor permission to send application traffic.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 #[must_use]
 pub struct VerifiedBinding {
-    profile: &'static str,
+    profile: String,
 }
 
 impl VerifiedBinding {
     /// The fixture profile actually verified, distinct from TEE support metadata.
-    pub fn profile(&self) -> &'static str {
-        self.profile
+    pub fn profile(&self) -> &str {
+        &self.profile
+    }
+}
+
+impl fmt::Debug for VerifiedBinding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("VerifiedBinding").finish_non_exhaustive()
     }
 }
 
 /// Reusable immutable verifier with a caller-approved fixture verification key.
 /// Each prepare/complete exchange has independent caller-held state.
 pub struct SessionBinding {
+    profile: String,
+    exporter_label: String,
     verifier: fixture::FixtureVerifier,
 }
 
 impl fmt::Debug for SessionBinding {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SessionBinding")
-            .field("profile", &FIXTURE_PROFILE)
+            .field("profile_bytes", &self.profile.len())
+            .field("label_bytes", &self.exporter_label.len())
             .finish_non_exhaustive()
     }
 }
@@ -181,29 +194,58 @@ struct State {
 // Fix the original default-serde_json field order even when a downstream crate
 // unifies serde_json's preserve_order feature into this dependency graph.
 #[derive(Serialize)]
-struct Request {
+struct Request<'a> {
     challenge: [u8; 32],
-    profile: &'static str,
+    profile: &'a str,
 }
 
 impl SessionBinding {
-    /// Select the fixture profile and pin its Ed25519 public key locally.
-    /// Other profiles return `UnsupportedProfile`; no fallback is performed.
-    pub fn new(profile: &str, verification_key: [u8; 32]) -> Result<Self, BindingError> {
-        if profile != FIXTURE_PROFILE {
-            return Err(BindingError::UnsupportedProfile);
+    /// Pin a locally approved Ed25519 key for Confido's signed-fixture protocol.
+    pub fn new(verification_key: [u8; 32]) -> Self {
+        Self {
+            profile: FIXTURE_PROFILE.to_owned(),
+            exporter_label: FIXTURE_EXPORTER_LABEL.to_owned(),
+            verifier: fixture::FixtureVerifier::new(verification_key),
+        }
+    }
+
+    /// Select a caller-owned version of the same signed-fixture wire layout.
+    ///
+    /// This is an explicit compatibility boundary, not a registry of attestation
+    /// profiles. Both strings and the key must come from approved local settings,
+    /// never evidence. There is no profile negotiation or automatic fallback.
+    /// The ID must be 1..=128 graphic ASCII bytes; the exporter label must be
+    /// graphic ASCII with a nonempty `EXPORTER-` suffix and at most 249 bytes
+    /// (RFC 8446 section 7.1). Invalid settings return `InvalidProfile` before
+    /// copying. This constructor does not add TEE assurance.
+    pub fn with_fixture_profile(
+        profile: &str,
+        exporter_label: &str,
+        verification_key: [u8; 32],
+    ) -> Result<Self, BindingError> {
+        if profile.is_empty()
+            || profile.len() > 128
+            || !profile.bytes().all(|b| b.is_ascii_graphic())
+            || !exporter_label.starts_with("EXPORTER-")
+            || exporter_label.len() <= "EXPORTER-".len()
+            || exporter_label.len() > 249
+            || !exporter_label.bytes().all(|b| b.is_ascii_graphic())
+        {
+            return Err(BindingError::InvalidProfile);
         }
         Ok(Self {
+            profile: profile.to_owned(),
+            exporter_label: exporter_label.to_owned(),
             verifier: fixture::FixtureVerifier::new(verification_key),
         })
     }
 
-    /// Prepare the existing fixture transcript deterministically.
+    /// Prepare the locally selected fixture transcript deterministically.
     ///
     /// The caller must generate a fresh unpredictable challenge per attempt,
     /// enforce a deadline, retain the returned state locally and consume it once.
-    /// `origin` is the caller's exact approved service identifier (an HTTPS origin
-    /// in GA4GH); URL validation/normalization belongs to the transport adapter.
+    /// `origin` is the caller's exact approved service identifier. URL validation
+    /// and normalization belong to the transport adapter.
     /// Empty origins return `InvalidContext`; oversized origins `ResourceLimit`.
     pub fn prepare(
         &self,
@@ -218,14 +260,14 @@ impl SessionBinding {
         }
         Ok(PreparedBinding {
             exporter: ExporterRequest {
-                label: fixture::EXPORTER_LABEL,
-                context: serde_json::to_vec(&(FIXTURE_PROFILE, "server", origin, challenge))
+                label: self.exporter_label.clone(),
+                context: serde_json::to_vec(&(&self.profile, "server", origin, challenge))
                     .map_err(|_| BindingError::Internal)?,
                 length: 32,
             },
             request_body: serde_json::to_vec(&Request {
                 challenge,
-                profile: FIXTURE_PROFILE,
+                profile: &self.profile,
             })
             .map_err(|_| BindingError::Internal)?,
             state: serde_json::to_vec(&State { challenge }).map_err(|_| BindingError::Internal)?,
@@ -275,9 +317,9 @@ impl SessionBinding {
                 .try_into()
                 .map_err(|_| BindingError::Internal)?,
         };
-        self.verifier.verify(&expected, evidence)?;
+        self.verifier.verify(&self.profile, &expected, evidence)?;
         Ok(VerifiedBinding {
-            profile: FIXTURE_PROFILE,
+            profile: self.profile.clone(),
         })
     }
 }

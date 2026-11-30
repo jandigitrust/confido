@@ -125,8 +125,8 @@ its destination. Construct provider failures with
 `.with_private_details(details)`. Details can contain supplied material;
 bindings deliberately expose only safe messages and the category.
 
-The operational backend regression is migrated from the GA4GH extension. Only
-unit tests supply a failure through its private dependency seam; no runtime
+The operational backend regression supplies a provider failure only through a
+private unit-test dependency seam; no runtime
 input/configuration can select an alternative verifier or fault mode.
 
 ## Bindings and compatibility
@@ -154,7 +154,7 @@ instead of a bare string. Callers that compare caught strings must use
 `error.kind`; `String(error)` remains safe for presentation. Worker/RPC adapters
 own cross-worker error representation. Both functions return JavaScript objects.
 
-## Support metadata and SDK adapters
+## Support metadata and application adapters
 
 `supported_profiles()` returns serializable `VerifierSupport`: supported
 evidence `profiles` and their `wire_versions`, `input_schema_versions`,
@@ -162,38 +162,19 @@ evidence `profiles` and their `wire_versions`, `input_schema_versions`,
 subset, currently `azure-snp-vtpm-ima/1`, wire 1, invocation/policy schema 2 and
 `evidence_only`. It does not advertise TLS session binding or admission.
 
-The decoder and verifier cases were transferred from
-[GA4GH SDK extension revision d73ff1b541bf](https://github.com/ga4gh/ga4gh-sdk/tree/d73ff1b541bfcb28e4d57f8ab047cccdca64570e/extensions/confido).
-The import commit preserves the original files; subsequent changes remove SDK
-ABI/observer machinery and make the verifier contract authoritative here.
 The signed synthetic fixture is reused across native, installed Python and
 Chromium/Firefox WASM checks. Tests cover exact-byte hashes, negative appraisals,
 invocation categories, resource boundaries and safe operational failures.
+Source revisions and attribution are recorded in
+[third-party notices](../THIRD_PARTY_NOTICES.md#preserved-source-material).
 
-Once this API is available upstream,
-[GA4GH SDK PR #376](https://github.com/ga4gh/ga4gh-sdk/pull/376) can update its pin
-and replace its `Input`/`Inputs`/`Context` decoder and domain prevalidation with
-`verify_request_json`. Map invalid input/policy/context and resource limits to
-SDK status 1, unsupported invocation/profile versions to status 4, and
-internal/unknown technical failures to status 3. GA4GH capability revision and
-operation handling (status 2) remain owned by that extension.
-
-For observers, decode local material once at instance creation, then call the
-borrowed API with the extracted evidence slice:
-
-```rust
-let mut input = local.as_input(); // local: confido::VerificationRequest
-input.report_json = evidence;
-confido::verify(input, &local.policy_json, &local.context)
-```
-
-This avoids internal base64/JSON round trips and returns a typed result for final
-reply serialization. Callers still own expected nonce/time for each invocation.
-GA4GH Service Info extraction, exact embedded JSON preservation, observer states,
-artifact packaging, capability identifiers, buffer ownership, cache behavior and
-cancellation stay in the SDK. Retain its ABI and host contract tests. Updating
-that external SDK pin and removing its duplicate code is a downstream follow-up,
-outside this local Confido change.
+Applications translate these semantic results/errors to their own exceptions,
+wire replies or ABI statuses. Their adapters own outer-message extraction, exact
+embedded evidence preservation, capability/operation dispatch, buffer ownership,
+caching, deadlines and cancellation. Reusable local material can be decoded once
+with `PreparedVerifier`; supply independent context and borrowed evidence on each
+call. Keep those application-specific mappings and host contract tests with the
+consuming application.
 
 ## Design decision
 
@@ -208,5 +189,5 @@ increment and would add invalidation and exact-byte ownership concerns.
 
 The observable criteria are identical raw/envelope results and input hashes for
 the same signed bytes; categories usable without string matching; bounded
-malformed input; and no HTTP/TLS/TPM/GA4GH normal dependencies in verifier/WASM.
+malformed input; and no network/TLS/TPM or application-adapter normal dependencies in verifier/WASM.
 The cost is the documented Rust error source change and WASM exception change.

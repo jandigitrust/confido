@@ -1,4 +1,4 @@
-//! Public API and original fixture-wire interoperability, without a TLS runtime.
+//! Public API, neutral fixture vectors and caller-selected protocol boundaries.
 //! OpenSSL independently computes commitments; ephemeral signing keys stay in memory.
 use confido::session_binding::{
     BindingError as Error, PreparedBinding, SessionBinding, TlsContext, FIXTURE_PROFILE,
@@ -22,11 +22,7 @@ impl Fixture {
     fn new() -> Self {
         let document = Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
         let key = Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap();
-        let binding = SessionBinding::new(
-            FIXTURE_PROFILE,
-            key.public_key().as_ref().try_into().unwrap(),
-        )
-        .unwrap();
+        let binding = SessionBinding::new(key.public_key().as_ref().try_into().unwrap());
         let plan = binding.prepare(ORIGIN, CHALLENGE).unwrap();
         Self { key, binding, plan }
     }
@@ -38,15 +34,31 @@ impl Fixture {
         certificate: &[u8],
         approved: bool,
     ) -> Vec<u8> {
-        let mut transcript = b"ga4gh-sdk-fixture-v1".to_vec();
+        self.evidence_for_profile(
+            "confido-binding-fixture-v1",
+            challenge,
+            exporter,
+            certificate,
+            approved,
+        )
+    }
+
+    fn evidence_for_profile(
+        &self,
+        profile: &str,
+        challenge: [u8; 32],
+        exporter: [u8; 32],
+        certificate: &[u8],
+        approved: bool,
+    ) -> Vec<u8> {
+        let mut transcript = profile.as_bytes().to_vec();
         transcript.extend(challenge);
         transcript.extend(exporter);
         transcript.extend(openssl::sha::sha256(certificate));
         let binding = openssl::sha::sha256(&transcript);
-        let signed =
-            serde_json::to_vec(&json!(["ga4gh-sdk-fixture-v1", binding, approved])).unwrap();
+        let signed = serde_json::to_vec(&json!([profile, binding, approved])).unwrap();
         serde_json::to_vec(&json!({
-            "profile":"ga4gh-sdk-fixture-v1", "binding":binding, "approved":approved,
+            "profile":profile, "binding":binding, "approved":approved,
             "signature":self.key.sign(&signed).as_ref(),
         }))
         .unwrap()
@@ -73,12 +85,12 @@ fn tls() -> TlsContext<'static> {
 }
 
 #[test]
-fn preserves_original_prepare_bytes_and_known_commitment() {
+fn pins_confido_fixture_bytes_and_known_commitment() {
     let f = Fixture::new();
-    assert_eq!(f.plan.exporter.label, "EXPORTER-ga4gh-sdk-fixture-v1");
+    assert_eq!(f.plan.exporter.label, "EXPORTER-confido-binding-fixture-v1");
     assert_eq!(f.plan.exporter.length, 32);
-    assert_eq!(f.plan.exporter.context, br#"["ga4gh-sdk-fixture-v1","server","https://service.example:443",[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]]"#);
-    assert_eq!(f.plan.request_body, br#"{"challenge":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"profile":"ga4gh-sdk-fixture-v1"}"#);
+    assert_eq!(f.plan.exporter.context, br#"["confido-binding-fixture-v1","server","https://service.example:443",[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]]"#);
+    assert_eq!(f.plan.request_body, br#"{"challenge":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"profile":"confido-binding-fixture-v1"}"#);
     assert_eq!(
         f.plan.state,
         br#"{"challenge":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}"#
@@ -89,7 +101,7 @@ fn preserves_original_prepare_bytes_and_known_commitment() {
     // Independently calculated with Python hashlib, not the Rust implementation.
     assert_eq!(
         hex::encode(actual),
-        "01a647a6d3d0a8be7cfadf1d79e9b16058d03fc379269c82eaa346cf0ed35b05"
+        "f3e6b0993148f7e7a473e6c60f82ff692133fd46ae4fdaeb60b47721e019cbf7"
     );
     assert_eq!(f.complete(&evidence).unwrap().profile(), FIXTURE_PROFILE);
 }
@@ -137,10 +149,96 @@ fn separates_signed_rejection_signature_failure_and_unknown_profile() {
         f.complete(&serde_json::to_vec(&modified).unwrap()),
         Err(Error::UnsupportedProfile)
     );
+}
+
+#[test]
+fn caller_owned_fixture_profile_is_explicit_and_domain_separated() {
+    let f = Fixture::new();
+    let profile = "consumer-fixture-v7";
+    let binding = SessionBinding::with_fixture_profile(
+        profile,
+        "EXPORTER-consumer-fixture-v7",
+        f.key.public_key().as_ref().try_into().unwrap(),
+    )
+    .unwrap();
+    let pending = binding.prepare(ORIGIN, CHALLENGE).unwrap();
+    assert_eq!(pending.exporter.label, "EXPORTER-consumer-fixture-v7");
+    let context: Value = serde_json::from_slice(&pending.exporter.context).unwrap();
+    assert_eq!(context[0], profile);
+    assert_eq!(pending.state, f.plan.state);
+    let evidence = f.evidence_for_profile(profile, CHALLENGE, EXPORTER, CERTIFICATE, true);
     assert_eq!(
-        SessionBinding::new("future-profile", [0; 32]).unwrap_err(),
-        Error::UnsupportedProfile
+        binding
+            .complete(&pending.state, tls(), &evidence)
+            .unwrap()
+            .profile(),
+        profile
     );
+    assert_eq!(f.complete(&evidence), Err(Error::UnsupportedProfile));
+    assert_eq!(
+        binding.complete(&pending.state, tls(), &f.good_evidence()),
+        Err(Error::UnsupportedProfile)
+    );
+
+    let mut modified: Value = serde_json::from_slice(&evidence).unwrap();
+    modified["profile"] = json!(FIXTURE_PROFILE);
+    assert_eq!(
+        f.complete(&serde_json::to_vec(&modified).unwrap()),
+        Err(Error::InvalidSignature)
+    );
+    let binding_bytes: Vec<u8> = serde_json::from_value(modified["binding"].clone()).unwrap();
+    let signed = serde_json::to_vec(&json!([FIXTURE_PROFILE, binding_bytes, true])).unwrap();
+    modified["signature"] = json!(f.key.sign(&signed).as_ref());
+    assert_eq!(
+        f.complete(&serde_json::to_vec(&modified).unwrap()),
+        Err(Error::BindingMismatch)
+    );
+}
+
+#[test]
+fn fixture_configuration_is_bounded_and_never_selected_by_evidence() {
+    for (profile, label) in [
+        ("".to_owned(), "EXPORTER-test".to_owned()),
+        ("p".repeat(129), "EXPORTER-test".to_owned()),
+        ("control\ncharacter".to_owned(), "EXPORTER-test".to_owned()),
+        ("non-ascii-é".to_owned(), "EXPORTER-test".to_owned()),
+        ("profile".to_owned(), "not-an-exporter-label".to_owned()),
+        ("profile".to_owned(), "EXPORTER-".to_owned()),
+        (
+            "profile".to_owned(),
+            format!("EXPORTER-{}", "x".repeat(241)),
+        ),
+        (
+            "profile".to_owned(),
+            "EXPORTER-control\ncharacter".to_owned(),
+        ),
+    ] {
+        assert_eq!(
+            SessionBinding::with_fixture_profile(&profile, &label, [0; 32]).unwrap_err(),
+            Error::InvalidProfile
+        );
+    }
+    assert!(SessionBinding::with_fixture_profile(
+        &"p".repeat(128),
+        &format!("EXPORTER-{}", "x".repeat(240)),
+        [0; 32]
+    )
+    .is_ok());
+    assert_eq!(Error::InvalidProfile.as_str(), "invalid_profile");
+
+    let f = Fixture::new();
+    let marker = "PRIVATE-PROFILE-MARKER";
+    let binding = SessionBinding::with_fixture_profile(
+        marker,
+        &format!("EXPORTER-{marker}"),
+        f.key.public_key().as_ref().try_into().unwrap(),
+    )
+    .unwrap();
+    let pending = binding.prepare(ORIGIN, CHALLENGE).unwrap();
+    let evidence = f.evidence_for_profile(marker, CHALLENGE, EXPORTER, CERTIFICATE, true);
+    let verified = binding.complete(&pending.state, tls(), &evidence).unwrap();
+    assert_eq!(verified.profile(), marker);
+    assert!(!format!("{binding:?} {pending:?} {verified:?}").contains(marker));
 }
 
 #[test]
