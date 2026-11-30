@@ -281,7 +281,10 @@ impl SessionBinding {
     /// certificate or invalid local state returns `InvalidContext`. Oversized
     /// inputs return `ResourceLimit` before parsing/hashing. Evidence failures
     /// preserve signature, binding, rejection and malformed/missing categories.
-    /// The caller must not reuse a successful result on another connection.
+    /// This is deterministic verification: identical inputs produce the same
+    /// result. Rechecking does not establish freshness, renew a deadline or
+    /// consume a network attempt. The application owns fresh challenges and
+    /// single-use attempt handling; it must not carry success to another context.
     pub fn complete(
         &self,
         state: &[u8],

@@ -42,6 +42,19 @@ See the compiled [Rust usage example](../verifier/src/session_binding.rs).
 verdict. Freshness, cancellation, state provenance, reuse prevention and the
 exact socket lifetime remain caller responsibilities.
 
+`complete` is deterministic verification, not a state-consuming admission
+operation. Rechecking the same state, TLS context and evidence gives the same
+result; it supplies no new challenge, time observation or permission to perform
+another operation. A prior success does not carry over to a different challenge
+or exporter. The application must enforce the attempt's lifecycle at the point
+where it owns the connection and releases protected traffic.
+
+The serialized state supports byte/FFI adapters. Consuming a Rust wrapper alone
+would not prevent copying those bytes or preparing the same caller-selected
+challenge again. A used-state registry would need caller-owned lifetime,
+concurrency and expiry policy. Those effects stay with the application rather
+than becoming an implicit global replay cache in this portable verifier.
+
 ## TLS specification and fixture transcript
 
 The transport primitive is ordinary TLS-Exporter from

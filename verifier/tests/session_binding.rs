@@ -408,6 +408,34 @@ fn origin_encoding_is_exact_and_separate_attempts_do_not_share_verdicts() {
 }
 
 #[test]
+fn rechecking_is_deterministic_and_never_renews_an_attempt() {
+    let f = Fixture::new();
+    let evidence = f.good_evidence();
+    let first = f.complete(&evidence).unwrap();
+    assert_eq!(f.complete(&evidence), Ok(first));
+
+    // A successful check must not cache a verdict for a subsequent context.
+    let next = f.binding.prepare(ORIGIN, [7; 32]).unwrap();
+    assert_eq!(
+        f.binding.complete(&next.state, tls(), &evidence),
+        Err(Error::BindingMismatch)
+    );
+    assert_eq!(
+        f.binding.complete(
+            &f.plan.state,
+            TlsContext {
+                exporter: &[8; 32],
+                ..tls()
+            },
+            &evidence,
+        ),
+        Err(Error::BindingMismatch)
+    );
+    let rejected = f.evidence(CHALLENGE, EXPORTER, CERTIFICATE, false);
+    assert_eq!(f.complete(&rejected), Err(Error::Rejected));
+}
+
+#[test]
 fn default_diagnostics_do_not_disclose_supplied_material() {
     let f = Fixture::new();
     let marker = "PRIVATE-DIAGNOSTIC-MARKER";
