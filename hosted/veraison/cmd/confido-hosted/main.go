@@ -1,0 +1,96 @@
+// confido-hosted serves the compatibility API with mandatory client TLS auth.
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	hosted "github.com/jandigitrust/confido/hosted/veraison"
+	"github.com/veraison/services/vts/earsigner"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// run validates operator configuration and drains bridge work on termination.
+func run() error {
+	listen := flag.String("listen", "127.0.0.1:8443", "HTTPS listen address")
+	bridge := flag.String("bridge", "", "absolute path to confido-veraison-bridge")
+	cert := flag.String("tls-cert", "", "server certificate file")
+	key := flag.String("tls-key", "", "server private key file")
+	clientCA := flag.String("client-ca", "", "CA file authorizing service clients")
+	earKey := flag.String("ear-key", "", "private JWK for internal EAR signing (EdDSA)")
+	concurrency := flag.Int("max-concurrent", 4, "maximum in-flight operations")
+	timeout := flag.Duration("timeout", 30*time.Second, "overall request deadline")
+	flag.Parse()
+	if *cert == "" || *key == "" || *clientCA == "" || *earKey == "" || *bridge == "" || *timeout <= 0 {
+		return fmt.Errorf("bridge, TLS certificate/key, client CA, EAR key and positive timeout are required")
+	}
+	caBytes, err := os.ReadFile(*clientCA)
+	if err != nil {
+		return fmt.Errorf("cannot read client CA")
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(caBytes) {
+		return fmt.Errorf("invalid client CA")
+	}
+	signingKey, err := os.ReadFile(*earKey)
+	if err != nil {
+		return fmt.Errorf("cannot read EAR key")
+	}
+	signer := &earsigner.JWT{}
+	if err := signer.Init(earsigner.Cfg{Alg: "EdDSA"}, signingKey); err != nil {
+		return fmt.Errorf("invalid EAR signing key")
+	}
+	engine, err := hosted.New(*bridge, signer)
+	if err != nil {
+		return err
+	}
+	defer engine.Close()
+	handler, err := hosted.NewHTTPHandler(engine, *concurrency, *timeout)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	server := &http.Server{
+		Addr: *listen, Handler: handler,
+		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS13, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: pool},
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: *timeout, WriteTimeout: *timeout + time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192,
+		ErrorLog:    log.New(io.Discard, "", 0),
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
+	shutdown := make(chan struct{})
+	go func() {
+		defer close(shutdown)
+		<-ctx.Done()
+		drain, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if server.Shutdown(drain) != nil {
+			_ = server.Close()
+		}
+	}()
+	if err := server.ListenAndServeTLS(*cert, *key); err != nil {
+		if err == http.ErrServerClosed {
+			<-shutdown
+			return nil
+		}
+		return fmt.Errorf("hosted service stopped")
+	}
+	return nil
+}

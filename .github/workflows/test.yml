@@ -6,6 +6,32 @@ on:
 permissions:
   contents: read
 jobs:
+  veraison:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: '1.98.0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: hosted/veraison/go.mod
+          cache-dependency-path: hosted/veraison/go.sum
+      - name: Hosted baseline and VTS boundary regressions
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 hosted/veraison/check.py --report .artifacts/veraison-compatibility.json
+      - name: Retain compatibility metadata
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: veraison-compatibility
+          path: .artifacts/veraison-compatibility.json
+          include-hidden-files: true
+          if-no-files-found: warn
   portable:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
