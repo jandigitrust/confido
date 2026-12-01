@@ -2,6 +2,7 @@ package veraison
 
 import (
 	"encoding/base64"
+	"encoding/json"
 
 	"github.com/veraison/corim/comid"
 	"github.com/veraison/corim/corim"
@@ -18,13 +19,12 @@ const (
 	associationClaim = "confido-association"
 )
 
-// confidoScheme delegates the complete ordered check pipeline to Rust in VTS's
-// integrity stage. EAR carries the original result; its native tier is not used
-// to reconstruct Confido's richer statuses, reasons, checks or coverage.
+// confidoScheme orchestrates typed Rust operations across VTS hooks. Extracted
+// claims remain untrusted; the native session enforces authenticated facts and
+// stage order. EAR carries the result assembled by the final appraisal stage.
 type confidoScheme struct {
 	pluginInfo
-	store  *requestStore
-	bridge *processBridge
+	store *requestStore
 }
 
 var _ handler.ISchemeHandler = (*confidoScheme)(nil)
@@ -50,11 +50,19 @@ func (s *confidoScheme) ExtractClaims(e *appraisal.Evidence, anchors []*comid.Ke
 	if len(anchors) != 1 || anchors[0] != r.anchor {
 		return nil, internal()
 	}
-	return map[string]any{associationClaim: r.id}, nil
+	extracted, err := stageCall(r.ctx, r.handle, 2, nil)
+	if err != nil {
+		return nil, err
+	}
+	var facts map[string]any
+	if json.Unmarshal(extracted, &facts) != nil {
+		return nil, internal()
+	}
+	return map[string]any{associationClaim: r.id, "evidence": facts}, nil
 }
 func (s *confidoScheme) fromClaims(claims map[string]any) (*admittedRequest, error) {
 	id, ok := claims[associationClaim].(string)
-	if !ok || len(claims) != 1 {
+	if !ok || len(claims) != 2 {
 		return nil, internal()
 	}
 	return s.store.get(id)
@@ -77,20 +85,25 @@ func (s *confidoScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, anchors
 	if len(anchors) != 1 || anchors[0] != r.anchor || len(references) != 1 || references[0] != r.reference {
 		return internal()
 	}
-	// All crypto, binding, platform, measurement and pin checks retain their
-	// original order. A negative appraisal is data, never BadEvidenceError.
-	result, err := s.bridge.invoke(r.ctx, "verify", r.input)
+	// Actual material returned by lookup is consumed by the SNP stages.
+	selected, err := s.store.selectedAnchors(r, anchors)
 	if err != nil {
 		return err
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.result != nil {
+	material, err := json.Marshal(selected)
+	if err != nil {
 		return internal()
 	}
-	r.result = result
-	return nil
+	if _, err = stageCall(r.ctx, r.handle, 3, material); err != nil {
+		return err
+	}
+	if _, err = stageCall(r.ctx, r.handle, 4, nil); err != nil {
+		return err
+	}
+	_, err = stageCall(r.ctx, r.handle, 5, nil)
+	return err
 }
+
 func (s *confidoScheme) AppraiseClaims(claims map[string]any, references []*comid.ValueTriple) (*ear.AttestationResult, error) {
 	r, err := s.fromClaims(claims)
 	if err != nil {
@@ -101,8 +114,16 @@ func (s *confidoScheme) AppraiseClaims(claims map[string]any, references []*comi
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.result == nil {
+	if r.result != nil {
 		return nil, internal()
+	}
+	reference, err := s.store.selectedReference(r, references)
+	if err != nil {
+		return nil, err
+	}
+	r.result, err = stageCall(r.ctx, r.handle, 6, reference)
+	if err != nil {
+		return nil, err
 	}
 	result := ear.NewAttestationResult(schemeName, "confido-hosted-v1", "JAN DIGITRUST")
 	// Leave the EAR vector unasserted. Only the enclosed Confido payload is

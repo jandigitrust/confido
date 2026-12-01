@@ -1,236 +1,204 @@
-# Confido hosted on Veraison
+# Native Confido on Veraison
 
-This experimental native backend executes the existing Confido invocation in
-the **real Veraison VTS appraisal pipeline**, using a statically linked custom
-scheme and an isolated Rust process bridge. It is opt-in alpha software for
-development and staging. Existing Rust, Python and WASM calls remain local.
+This experimental Linux x86_64 backend embeds the real Veraison VTS pipeline
+and Rust verification stages in one executable or embeddable shared library.
+Neither artifact needs a VTS service or Rust worker. The portable Rust,
+Python and WASM APIs retain local execution and their existing contracts.
 
-The compatibility baseline is Confido
-[`8132d90b5720a5bee140552d835586aa923a40c6`](https://github.com/jandigitrust/confido/tree/8132d90b5720a5bee140552d835586aa923a40c6).
-The supported Veraison Services revision is
-[`9648cd9649df6283ad7eba3fbde11960620d2aac`](https://github.com/veraison/services/tree/9648cd9649df6283ad7eba3fbde11960620d2aac)
-(`v0.0.261200`), with the Go dependency graph in `go.mod`/`go.sum`.
-The baseline's [invocation contract](../../docs/verifier-invocation.md),
-[schemas](../../schemas/README.md) and [coverage](../../docs/revision/coverage.md)
-remain authoritative. No new appraisal rules or supported Evidence profiles
-are introduced. The session-binding fixture remains a separate local API.
+The reviewed predecessor is `c1328ddbdbb327f03a29f5a08f0c2048df26e941`.
+The independent pre-migration oracle is Confido
+`8132d90b5720a5bee140552d835586aa923a40c6`. Veraison Services remains pinned to
+`9648cd9649df6283ad7eba3fbde11960620d2aac` (`v0.0.261200`).
+[Invocation-v2, policy-v2 and prepared configuration-v1](../../docs/verifier-invocation.md)
+and the [result schemas](../../schemas/README.md) remain unchanged.
 
-## Execution and ownership
+## Actual VTS lifecycle
 
-```text
-caller-approved invocation-v2
-  -> Rust decode and early policy/context validation (no appraisal)
-  -> request admission: immutable bytes, random association, request store
-  -> VTS.GetAttestation
-       -> Confido scheme: GetTrustAnchorIDs / ExtractClaims
-       -> VTS anchor and reference store lookups
-       -> ValidateEvidenceIntegrity -> Rust verify_request_json
-       -> AppraiseClaims -> EAR carrying original Confido payload
-       -> VTS PolicyManager.Evaluate -> finalization -> EAR signing
-  -> signature and request-association verification
-  -> unchanged serialized Confido verification-result-v2
-```
+The pinned `handler/ischemehandler.go` and
+`vts/trustedservices/trustedservices_grpc.go:GetAttestation` define a linear
+lifecycle. VTS offers no arbitrary DAG or native hook per cryptographic check.
+The implementation maps existing checks onto that actual order:
 
-The adapter embeds upstream `trustedservices.GRPC` and invokes its public
-`GetAttestation` implementation in-process. Scheme and store implement upstream
-`ISchemeHandler` and `IEndorsementStorePlugin`; static registries supply them to
-VTS. This does not reimplement VTS or call Rust appraisal from an HTTP proxy.
-Upstream `Init` opens a loopback gRPC listener as an initialization side effect;
-the embedding immediately closes that unused listener. Only the authenticated
-compatibility HTTP API is served. Upstream source is unmodified.
-This revision rejects port 0 in configuration, so startup probes a free loopback
-port before VTS binds it. A competing bind fails startup without a fallback.
-
-Admission occurs only after Rust validates the envelope, explicit nonce/time,
-and caller-selected policy. Each invocation receives an unpredictable 256-bit
-association. VTS's tenant and internal EAR nonce are this association; neither
-replaces the independent expected Evidence nonce inside the original envelope.
-Every scheme stage and store lookup checks the association and snapshot. The
-store is read-only outside admission/removal, supports no provisioning or
-CoSERV operations, and discards the request on every exit path.
-
-The store's key/value triples are **private opaque lookup receipts**, not
-provisioned CoRIM endorsements or cryptographic assertions. They identify the
-exact admitted snapshot, which owns all policy, chain, VCEK and reference bytes.
-The integrity stage accepts only receipts from that same admission and passes
-the original snapshot to Rust. Even an empty or invalid chain/reference gets
-a receipt: Rust must produce its existing `incomplete_input`/negative appraisal,
-rather than VTS short-circuiting it as a missing global trust anchor. A missing,
-retired or substituted receipt is instead an infrastructure failure.
-
-Rust remains authoritative for ARK pinning, chain/VCEK checks, SNP and quote
-signatures, certificate/nonce binding, platform constraints, reference digest,
-original repository/commit/path metadata and measurement comparisons, in their
-original order. There is no server-side registry fetch or material substitution.
-For Teraveri-backed enrollments, callers retrieve the exact selected bytes just
-as for local verification and retain their repository/commit/path/digest pin in
-policy. Request material never becomes trusted provisioning for another request.
-
-## Results and failures
-
-The integrity stage stores the serialized Rust result once, including completed
-negative appraisals. `AppraiseClaims` places its base64 bytes, request SHA-256 and
-association in the submodule's `ear.veraison.annotated-evidence` extension. The
-native EAR vector remains unasserted: this private carrier defines no new AR4SI
-decision mapping and is not a public EAR API.
-
-The VTS policy manager executes against a private, initially empty in-memory
-policy store with no configuration, API or shared-store ingress. Consequently
-there is no additional OPA policy to override caller authority. Operator OPA
-settings and Rego packages are not accepted by this service.
-
-VTS still finalizes status and signs the EAR. The adapter verifies that signature,
-nonce, request digest, association and exact payload against the current
-invocation. It extracts the payload only from the signed result, never from the
-unsigned protobuf evidence claims. VTS's handled `BadEvidenceError` can produce
-a signed EAR without returning an error; absence of the expected payload still
-fails the invocation. Completed Confido negatives travel through normal VTS
-completion and never use `BadEvidenceError`. Signing failures, dropped/modified
-extensions and result substitution cannot become completed appraisals.
-
-`POST /v2/verify` takes the exact existing invocation-v2 JSON as its body. HTTP
-200 returns the original result JSON bytes, for positive **and negative** results.
-No EAR or additional wrapper appears in that response.
-`POST /v1/configuration/validate` takes prepared-configuration-v1 and returns 204
-after the same early bounds/policy validation as `PreparedVerifier::from_json`.
-It retains no material and performs no appraisal. Callers expand their validated
-configuration into invocation-v2 for each report and explicit context.
-
-Invocation failures have a safe JSON body `{"kind":"invalid_policy"}`:
-
-| HTTP | Category / meaning |
+| VTS boundary | Confido operation and validation state |
 | --- | --- |
-| 400 | `invalid_input`, `invalid_policy`, `invalid_context` |
-| 413 | `resource_limit` |
-| 422 | `unsupported_profile`, `unsupported_version` from invocation validation |
-| 500 | `internal`: Rust/provider, process, VTS, association or signing failure |
-| 503 | `internal`: service concurrency budget exhausted |
-| 504 | `internal`: operation deadline exceeded |
+| Before VTS | `Session::new`: canonical bounded request/context decoding, policy validation and exact-byte result hashes; no evidence appraisal |
+| Anchor lookup | Select the immutable invocation's raw chain, VCEK and enrollment through a typed Confido material extension |
+| `ExtractClaims` | Existing missing-input, profile, evidence-shape and certificate/IMA-count gates; expose untrusted profile, certificate-PEM digest and IMA count, or an explicit rejected state |
+| Reference lookup | Select the invocation's exact reference bytes, retaining policy repository/commit/path/digest metadata |
+| `ValidateEvidenceIntegrity` | Separate calls to SNP/endorsement integrity, platform enrollment gate, and HCL/AK/quote integrity |
+| `AppraiseClaims` | Authenticate the selected reference digest; compare bound IMA, boot aggregate and PCR10; serialize the accumulated result exactly once |
+| Policy/finalization/signing | Existing private empty VTS policy store and signed internal EAR carrier, with signature, nonce, request association, request digest and payload equality checks |
 
-TLS rejects unauthorized clients before HTTP. The handler also rejects an
-unverified TLS connection with 401; unsupported routes/methods/media types use
-404/405/415 with `invalid_input`. Transport statuses do not change appraisal
-statuses. A service outage is an invocation failure; no local/weaker fallback or
-automatic retry is selected. Callers own any explicit retry and overall deadline.
+SNP processing retains parsing/product selection, pinned ARK/ASK/VCEK path and
+validity checks, SNP signature and VCEK correspondence in their original order.
+Only successful cryptographic validation constructs private `PlatformFacts`.
+The platform enrollment gate must run before HCL processing: moving it to the
+last VTS hook would execute HCL/quote checks that the baseline skips on a
+platform mismatch. Therefore this gate executes between the two integrity
+operations inside the integrity hook. The final appraisal hook applies reference
+and measurement requirements to authenticated snapshot facts.
 
-The private process protocol is version 1: argv selects `validate-request`,
-`validate-configuration` or `verify`; stdin contains one bounded original input.
-Stdout is one JSON object with `bridge_version: 1` and either `payload_base64`
-(empty for validation) or `kind`. A result is serialized exactly once in Rust.
-Private parser/provider details, panic diagnostics and child stderr are never
-returned or logged. Nonzero exit, timeout, invalid/oversized reply or unknown
-category maps to `internal`. Process creation is not a sandbox; deploy the
-service and bridge with an unprivileged OS account and OS resource isolation.
+HCL integrity establishes SNP report-data -> HCL variable-data -> AK, then AK ->
+vTPM quote, followed by leaf-certificate parsing, nonce/certificate/IMA transcript
+binding and quoted PCR validation. The final appraisal cannot run before these
+operations. Rust's private phase enum rejects skipped/repeated operations and
+caller-injected facts. A completed negative freezes further check execution;
+later hooks transport it without adding checks or rerunning verification.
+No production VTS call invokes `verify_request_json` or a complete equivalent.
+The local verifier drives the same individual stage implementations; there is
+one implementation of each check, not a second verification algorithm.
 
-## Build, test and deploy
+## Material ownership
 
-The exercised platform is Linux x86_64. Install the repository's Rust 1.98.0,
-Go 1.26.11, Python 3 for build helpers, Git and a C compiler. Run from the
-repository root:
+`requestStore` owns immutable per-invocation bytes. Upstream key/value triples
+identify the request's selections through `Environment.Instance`; their typed
+Confido extensions contain `anchorMaterial { chain, vcek, policy }` and the exact
+reference byte slice. `selectedAnchors`/`selectedReference` resolve returned
+triples to those bytes; the stages actually consume them. Substituted bytes are
+rejected against the admitted snapshot before use. Tests mutate each extension
+independently to establish that it is consumed.
+
+These extensions are required because native CoMID verification-key and
+measurement structures cannot represent all legacy malformed/empty PEM, DER and
+reference JSON without changing negative-result semantics. The records do not
+assert globally provisioned CoRIM trust. Missing original material still reaches
+the original missing-input check; missing/substituted lookup records are instead
+infrastructure failures. No request provisions another request's trust, changes
+an active global policy, or caches a successful verdict.
+
+Callers continue to fetch Teraveri-backed material themselves using their chosen
+repository/commit/path/digest, and supply its exact bytes. This backend neither
+fetches registries nor authenticates publisher provenance on their behalf.
+
+## Native boundary and public APIs
+
+`hosted/native` builds `libconfido_native.a`. `confido_stage_call` is a private
+ABI v1 with numeric operations: 1 create, 2 extract, 3 SNP integrity with selected
+material, 4 platform gate, 5 quote integrity, 6 reference appraisal, 7 release,
+8 early configuration validation. Rust handles index independently owned sessions;
+the registry holds no global active policy. Mutexes protect each session, while
+cryptography on different handles can run concurrently. Rust retains no Go
+pointers. Inputs and returned allocations are bounded at 16 MiB. Buffers are
+Rust-owned until `confido_stage_free` with the exact pointer/length. Errors 1..7
+are invalid_input, invalid_policy, invalid_context, unsupported_profile,
+unsupported_version, resource_limit and internal. Rust unwind panics are caught;
+process aborts, invalid foreign pointer spans and OS resource exhaustion are not
+recoverable invocation failures.
+
+The Go package exposes `New(initializedSigner)`, `Engine.Verify(ctx, invocation)`,
+`ValidateConfiguration(ctx, configuration)` and `Close()`. The previous
+`New(workerPath, signer)` is replaced; remove the worker argument. Callers stop
+accepting work and drain active calls before closing. The HTTP executable uses
+this same engine with mandatory TLS 1.3 client-certificate authentication.
+
+`libconfido.so` is an embeddable C ABI built from `cmd/confido-native`. Its generated
+`libconfido.h` is the authoritative declaration surface:
+
+- `confido_abi_version()` returns 1.
+- `confido_engine_new(jwk, length)` copies an Ed25519 private JWK and returns a
+  nonzero engine handle, or zero on initialization failure. The internal EAR
+  signing key is separate from evidence trust and workload TLS context.
+- `confido_engine_verify(handle, input, length, &output, &length)` accepts the
+  same invocation-v2 bytes. Return 0 means a completed result, including negatives;
+  return 1 means a JSON invocation error with the existing `kind`. Return 6 is an
+  outer size-budget failure and return 7 is an invalid argument/handle or technical
+  failure with no result. Outputs initialize to null/zero before validation.
+- `confido_buffer_free(output)` frees a returned buffer exactly once, including
+  an error JSON buffer. Null is accepted. Input memory remains caller-owned and
+  must remain readable until the call returns; output slots must be writable.
+- `confido_engine_close(handle)` removes the handle, waits for in-flight calls,
+  and closes the engine. Repeated close is harmless. Calls racing with close
+  either finish under the engine's read lock or fail with code 7.
+
+Different calls on the same engine may run concurrently. The C embedding owns
+its concurrency budget; this synchronous C API does not offer cancellation.
+The Go API observes cancellation between native stages and after each call.
+An already running cryptographic primitive cannot be preempted or killed as a
+worker; its inputs are bounded. HTTP deadlines consequently reject late results
+but are not a hard CPU preemption guarantee. Shutdown drains the HTTP service
+with a five-second budget. The library's Go runtime remains loaded for process
+lifetime; unloading a Go shared runtime is unsupported.
+
+## Build and verification
+
+The supported/tested composition platform is Linux x86_64 with glibc, a C compiler,
+Rust 1.98.0 and Go 1.26.11. `CGO_ENABLED=1` is required. The artifacts link Rust
+statically and use system libc/libgcc; they require no external crypto worker.
+Other platforms and existing Python/WASM SDKs do not automatically support this
+native composition. Go 1.26.11 includes the `net/http` fix for GO-2026-6859.
+
+From the repository root, with those tools on PATH:
 
 ```sh
-python3 hosted/veraison/prepare.py
-cargo build --locked --release --manifest-path hosted/bridge/Cargo.toml
-cd hosted/veraison
-go build -mod=readonly -o confido-hosted ./cmd/confido-hosted
-python3 check.py --report ../../.artifacts/veraison-compatibility.json
+python3 hosted/veraison/build.py
+python3 hosted/veraison/check.py --report .artifacts/veraison-native.json
 ```
 
-`prepare.py` checks out and verifies the exact clean Veraison revision under
-`.deps/services`. Upstream includes performance filenames containing `?`, which
-Go cannot package into a module ZIP. The checked-in local `replace` uses this
-verified Git source instead. The split `genproto` API/RPC modules are pinned to
-the same revision to avoid ambiguous import resolution; no upstream
-VTS source patch is needed. Always run preparation before Go build/checks.
-The hosted toolchain includes the `net/http` fix for
-[GO-2026-6859](https://pkg.go.dev/vuln/GO-2026-6859); upstream's older minimum Go
-version is not the hosted build requirement.
+The build produces `hosted/veraison/.artifacts/native/confido-hosted`,
+`libconfido.so` and `libconfido.h`. It prints artifact SHA-256 metadata.
+`prepare.py` verifies the pinned clean upstream Git checkout. Its local Go
+`replace` remains necessary because upstream performance filenames containing
+`?` prevent Go module ZIP packaging. Upstream source is unmodified. VTS Init
+still briefly binds and closes a probed loopback port; a competing bind fails
+initialization, with no fallback.
 
-`check.py` builds an independent baseline core using the same bridge harness,
-then runs the real VTS tests with Go's race detector. It compares complete result
-bytes or invocation categories for signed positive, corrupt signature, reference
-and context mismatches, incomplete/malformed material, unsupported inputs,
-resource budgets and whitespace-sensitive hashes. Tests also exercise scoped
-store lookups, simultaneous policies/material, EAR finalization/signing, handled
-bad evidence, bridge faults, cancellation, real mutual TLS and HTTP mappings.
-The optional report contains source/fixture digests, revisions and test names;
-it contains no evidence, keys or appraisal payloads. Fixtures are synthetic and
-establish no hardware, production deployment or TLS-session guarantees. Existing
-portable/binding checks remain in the [build guide](../../BUILDING.md).
-The [2026-12-01 local acceptance](acceptance-2026-12-01.md) records the exercised
-versions, source digest, installed-service check and fixture limits.
+`check.py` builds the Rust archive and an independent test-only oracle linked
+against the pinned pre-migration checkout, then runs the actual VTS suite with
+Go's race detector. The oracle worker under `testdata/oracle` is only a test
+harness. Installed executable/library tests run with an empty executable PATH;
+no production worker or external VTS service is available. The library is tested
+from an independent ctypes host, including concurrent calls and close handling.
+Metadata reports include source digests and test names, never evidence or keys.
+Existing portable/binding checks remain in [BUILDING.md](../../BUILDING.md).
+The [native acceptance record](acceptance-native-2026-12-01.md) distinguishes
+executed tests, static inspection and remaining limits.
+The predecessor [acceptance record](acceptance-2026-12-01.md) is historical and
+covers its older process-based architecture.
 
-For a staging deployment, provision a server certificate/key, a client CA and
-authorized client certificates, and an Ed25519 private JWK for **internal EAR
-signing**. The EAR key is separate from both service TLS keys and caller Evidence
-trust anchors. Install the two built executables at explicit absolute paths and
-run, substituting operator-owned paths:
+## Hosted HTTP contract and configuration
+
+Provision server TLS certificate/key, a client CA authorizing callers and an
+Ed25519 private JWK for internal EAR signing. Example with operator-owned paths:
 
 ```sh
-./confido-hosted \
-  -bridge /opt/confido/confido-veraison-bridge \
+./confido-hosted -listen 127.0.0.1:8443 \
   -tls-cert /run/confido/server.crt -tls-key /run/confido/server.key \
   -client-ca /run/confido/client-ca.crt -ear-key /run/confido/ear.jwk \
-  -listen 127.0.0.1:8443 -max-concurrent 4 -timeout 30s
+  -max-concurrent 4 -timeout 30s
 ```
 
-The server requires TLS 1.3 and verified client certificates. Its client CA grants
-permission to submit caller-selected policies; it is not evidence publisher
-approval. There is no bearer-header or unauthenticated reverse-proxy mode.
-Do not expose the unused upstream provisioning or policy APIs. Responses use
-`Cache-Control: no-store`. Upstream logging is suppressed because its normal
-Info/Debug paths include whole appraisals; the host may record safe categories.
+Remove the former `-bridge` option; the required Rust implementation is linked
+into both artifacts. TLS client-CA admission authorizes submitting caller-selected
+policy, not accepting an attester-selected policy as a local enrollment.
+`POST /v2/verify` still returns the exact result JSON on HTTP 200 for every
+completed appraisal. `POST /v1/configuration/validate` still returns 204 after
+prepared-configuration-v1 early validation, retaining no material. Error bodies
+remain `{"kind":"..."}`: 400 invalid input/policy/context, 413 resource limit,
+422 unsupported invocation profile/version, 500 internal, 503 concurrency budget,
+and 504 deadline. TLS rejects unauthorized clients; handlers reject unverified
+TLS, routes, methods and media types as before. Responses use `no-store` and
+upstream whole-appraisal logging stays disabled. Envelope/decoded field limits
+and nonce/evaluation-time authority remain with the portable core/caller.
 
-The invocation limit remains 16 MiB; decoded field limits remain 4 MiB for report
-and reference and 64 KiB for chain, VCEK and policy, enforced in Rust. Bridge
-stdout is capped at 24 MiB and its decoded result at 16 MiB; signed EAR input is
-capped at 48 MiB. The service admits at most four operations by default and
-rejects excess requests without queueing. Its 30-second deadline covers body
-reads, validation and appraisal processes; disconnect/cancellation kills an
-active bridge process. Header reads have a five-second cap and an 8 KiB budget.
-There is no background material cache or successful-verdict cache.
-
-## Existing SDK-shaped invocations
-
-A consumer that already constructs invocation-v2 can explicitly select this
-hosted endpoint and send those same JSON bytes:
-
-```sh
-curl --fail-with-body --max-time 30 \
-  --cacert /run/client/service-ca.crt \
-  --cert /run/client/client.crt --key /run/client/client.key \
-  -H 'Content-Type: application/json' \
-  --data-binary @caller-approved-request.json \
-  https://verifier.example:8443/v2/verify
-```
-
-The caller must independently approve policy and select expected nonce/time;
-an envelope supplied by an attester cannot grant itself that authority. Keep
-original Evidence, chain, VCEK, reference and policy bytes in their existing
-base64 fields. For prepared-configuration-v1, retain its exact encoded material
-and policy fields and add the report and per-call context to invocation-v2.
-Configuration validation and verification have separate lifecycles; no server
-handle changes another call's active configuration.
-
-For ga4gh-sdk adapters, HTTP 200 is the existing Confido payload, not an SDK
-admission decision. Non-200 category bodies and connection/TLS failures map to
-the adapter's invocation/infrastructure failure path. The SDK continues to own
-transport, ABI/buffer handling, cancellation and connection gating. This backend
-does not extend `evidence_only`, authenticate the workload's observed TLS peer,
-or add production TEE-report/TLS-session composition.
+Existing ga4gh-sdk-shaped invocations send the same bytes to this explicitly
+selected endpoint. SDK-specific transport, C ABI adapters and connection gating
+remain consumer-owned. No backend failure selects a weaker fallback.
+Evidence-only appraisal, the separate session-binding fixture and transport mTLS
+remain different contexts. This migration adds no evidence-to-workload-session
+binding, hardware coverage, freshness or production TEE/TLS composition guarantee.
 
 ## Decision record
 
-Status: accepted for this experimental hosted backend. A dedicated process
-bridge keeps Rust's ordered checks, validation and original bytes authoritative
-without a new unsafe C ABI. The cost is one validation process and one appraisal
-process per invocation. A caller-owned immutable snapshot plus scoped lookup
-receipts preserves negative-result behavior without globally provisioning caller
-trust. A private signed EAR carrier preserves fields that a native tier cannot
-reconstruct. An empty private VTS policy store prevents a second policy language
-from changing decisions. The measurable checks are baseline byte equality,
-classified failures with no result on infrastructure errors, and concurrent
-isolation under the race detector. An HTTP-only wrapper outside VTS, shared
-policy switching, a new C ABI and a public EAR decision contract were rejected
-for this increment. Native EAR semantics, layered trust and production deployment
-hardening remain separate work.
+Status: accepted for experimental native composition, superseding the predecessor's
+whole-verifier/process bridge. VTS owns hook sequencing; Rust owns typed stage
+invariants and reusable primitives. The early platform gate remains inside the
+integrity hook because the pinned linear VTS lifecycle cannot interleave a
+separate appraisal hook there without altering baseline skipped checks. Raw-byte
+material extensions preserve incomplete/invalid inputs that native CoMID types
+cannot express. A static Rust ABI avoids a mandatory worker and shares the same
+engine between executable and C library. The costs are cgo/system-library platform
+constraints and stage-boundary rather than process-preemptive cancellation.
+A private signed EAR preserves the external payload without inventing native EAR
+decision rules. Acceptance requires complete baseline equality, dependency/material
+substitution rejection, concurrent isolation and both artifacts working without
+workers. Policy-language redesign and layered inheritance remain out of scope.

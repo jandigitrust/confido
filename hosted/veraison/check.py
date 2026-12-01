@@ -1,4 +1,4 @@
-"""Build both pinned-core bridges and exercise the real VTS compatibility path."""
+"""Build native stages and an independent baseline oracle; exercise real VTS."""
 
 import argparse
 import hashlib
@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from prepare import prepare, REVISION
+from build import build_native
 
 BASELINE = "8132d90b5720a5bee140552d835586aa923a40c6"
 ROOT = Path(__file__).resolve().parent
@@ -22,12 +23,13 @@ def run(args, **kwargs):
 
 def source_digest():
     """Hash maintained host/core build inputs without traversing generated trees."""
-    bridge = ROOT.parent / "bridge"
+    bridge = ROOT / "testdata/oracle"
     core = REPO / "verifier"
     paths = [
         *ROOT.glob("*.go"), *ROOT.glob("cmd/**/*.go"),
-        ROOT / "go.mod", ROOT / "go.sum", ROOT / "prepare.py", ROOT / "check.py",
+        ROOT / "build.py", ROOT / "go.mod", ROOT / "go.sum", ROOT / "prepare.py", ROOT / "check.py",
         bridge / "Cargo.toml", bridge / "Cargo.lock", bridge / "src/main.rs",
+        *(ROOT.parent / "native/src").glob("*.rs"), ROOT.parent / "native/Cargo.toml", ROOT.parent / "native/Cargo.lock",
         *core.glob("src/**/*.rs"), core / "Cargo.toml", core / "Cargo.lock", core / "build.rs",
         REPO / "build_support.rs", REPO / "scripts/source_fingerprint.py", REPO / "rust-toolchain.toml",
     ]
@@ -43,7 +45,7 @@ def main():
     args = parser.parse_args()
     tested_sources = source_digest()
     prepare()
-    run(["cargo", "build", "--locked", "--manifest-path", str(ROOT.parent / "bridge/Cargo.toml")])
+    build_native()
     baseline = ROOT / ".deps/baseline"
     if not baseline.exists():
         run(["git", "clone", "--quiet", "--no-checkout", str(REPO), str(baseline)])
@@ -54,14 +56,13 @@ def main():
         raise SystemExit("baseline source differs from the pinned clean revision")
     harness = ROOT / ".deps/baseline-bridge"
     (harness / "src").mkdir(parents=True, exist_ok=True)
-    source = ROOT.parent / "bridge"
-    manifest = (source / "Cargo.toml").read_text().replace('"../../verifier"', '"../baseline/verifier"')
+    source = ROOT / "testdata/oracle"
+    manifest = (source / "Cargo.toml").read_text().replace('"../../.deps/baseline/verifier"', '"../baseline/verifier"')
     (harness / "Cargo.toml").write_text(manifest)
     shutil.copyfile(source / "Cargo.lock", harness / "Cargo.lock")
     shutil.copyfile(source / "src/main.rs", harness / "src/main.rs")
     run(["cargo", "build", "--locked", "--manifest-path", str(harness / "Cargo.toml")])
     env = dict(os.environ,
-        CONFIDO_BRIDGE=str(source / "target/debug/confido-veraison-bridge"),
         CONFIDO_BASELINE_BRIDGE=str(harness / "target/debug/confido-veraison-bridge"))
     # Tests only emit case names, categories, counts and digests. Keep the
     # machine report limited to metadata even if a compiler/test fails.

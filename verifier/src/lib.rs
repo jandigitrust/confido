@@ -7,6 +7,7 @@ mod reference;
 pub mod request;
 mod result;
 pub mod session_binding;
+pub mod staged;
 mod support;
 mod verify;
 pub use error::{VerificationError, VerificationErrorKind};

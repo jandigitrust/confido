@@ -21,28 +21,13 @@ import (
 )
 
 // TestInstalledService builds and runs the actual executable outside the source
-// checkout with separately installed bridge and operator-owned TLS/EAR files.
+// checkout with no worker and operator-owned TLS/EAR files.
 func TestInstalledService(t *testing.T) {
 	directory := t.TempDir()
 	binary := filepath.Join(directory, "confido-hosted")
 	build := exec.CommandContext(t.Context(), "go", "build", "-mod=readonly", "-o", binary, "./cmd/confido-hosted")
 	if build.Run() != nil {
 		t.Fatal("service executable build failed")
-	}
-	bridgeFile, err := os.Open(bridgePath(t))
-	if err != nil {
-		t.Fatal("bridge install read failed")
-	}
-	defer bridgeFile.Close()
-	installedBridge := filepath.Join(directory, "confido-veraison-bridge")
-	output, err := os.OpenFile(installedBridge, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0700)
-	if err != nil {
-		t.Fatal("bridge install create failed")
-	}
-	_, copyErr := io.Copy(output, bridgeFile)
-	closeErr := output.Close()
-	if copyErr != nil || closeErr != nil {
-		t.Fatal("bridge install failed")
 	}
 	// Reuse the test HTTPS authority/caller, retaining all keys in the private
 	// test directory. No key bytes, responses or Evidence enter process argv.
@@ -83,16 +68,17 @@ func TestInstalledService(t *testing.T) {
 	}
 	address := listener.Addr().String()
 	_ = listener.Close()
-	command := exec.Command(binary, "-listen", address, "-bridge", installedBridge,
+	command := exec.Command(binary, "-listen", address,
 		"-tls-cert", filepath.Join(directory, "server.crt"), "-tls-key", filepath.Join(directory, "server.key"),
 		"-client-ca", filepath.Join(directory, "client-ca.crt"), "-ear-key", filepath.Join(directory, "ear.jwk"))
+	command.Env = append(os.Environ(), "PATH=/no-worker-executables")
 	if command.Start() != nil {
 		t.Fatal("installed service start failed")
 	}
 	done := make(chan error, 1)
 	go func() { done <- command.Wait() }()
 	t.Cleanup(func() { _ = command.Process.Kill() })
-	want, err := (&processBridge{path: installedBridge}).invoke(t.Context(), "verify", fixture(t))
+	want, err := oracle(t).invoke(t.Context(), "verify", fixture(t))
 	if err != nil {
 		t.Fatal(err)
 	}

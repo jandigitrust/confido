@@ -19,7 +19,7 @@ include rustls and certificate inspection; native test fixtures compile vendored
 OpenSSL. The CLI is a separate consumer of the client library.
 
 The optional [Veraison hosted backend](hosted/veraison/README.md#build-test-and-deploy)
-has a separate Go module, Rust process bridge and pinned upstream preparation.
+has a separate Go module, linked Rust stages and pinned upstream preparation.
 Its service and compatibility checks are independent of local SDK verification.
 
 ## Python SDK

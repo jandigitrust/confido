@@ -198,7 +198,26 @@ pub(crate) fn appraise(
     p: &VerifierPolicy,
     context: &VerificationContext,
 ) -> VerificationResult {
-    let mut r = VerificationResult {
+    let mut r = new_result(input, policy_json, p, context);
+    if let Some(response) = extract_evidence(input, &mut r) {
+        if let Some(facts) = verify_platform_integrity(input, p, context, &response, &mut r) {
+            if apply_platform_policy(p, &facts, &mut r).is_some()
+                && verify_quote_integrity(context, &response, &mut r).is_some()
+            {
+                appraise_reference(input.reference_json, p, &response, &mut r);
+            }
+        }
+    }
+    r
+}
+
+pub(crate) fn new_result(
+    input: VerificationInput<'_>,
+    policy_json: &[u8],
+    p: &VerifierPolicy,
+    context: &VerificationContext,
+) -> VerificationResult {
+    VerificationResult {
         schema_version: 2,
         scope: ASSURANCE_SCOPE.into(),
         status: Status::InvalidEvidence,
@@ -236,27 +255,32 @@ pub(crate) fn appraise(
             "Guest collector/key custody and subsequent state changes remain assumptions".into(),
             "GPU and external inference are not appraised".into(),
         ],
-    };
-    verify_inner(input, p, context, &mut r);
-    r
-}
-fn verify_inner(
-    i: VerificationInput<'_>,
-    p: &VerifierPolicy,
-    c: &VerificationContext,
-    r: &mut VerificationResult,
-) {
-    macro_rules! check {
-        ($stage:expr,$status:expr,$reason:expr,$expr:expr) => {
-            match $expr {
-                Ok(v) => v,
-                Err(e) => {
-                    r.fail($stage, $status, $reason, e.to_string());
-                    return;
-                }
-            }
-        };
     }
+}
+/// SNP facts may be constructed only after endorsement and SNP signature checks.
+pub(crate) struct PlatformFacts {
+    vmpl: u32,
+    policy: u64,
+    measurement: Vec<u8>,
+    tcb: [u8; 4],
+}
+macro_rules! check {
+    ($r:ident, $stage:expr,$status:expr,$reason:expr,$expr:expr) => {
+        match $expr {
+            Ok(v) => v,
+            Err(e) => {
+                $r.fail($stage, $status, $reason, e.to_string());
+                return None;
+            }
+        }
+    };
+}
+
+/// Decode untrusted evidence and enforce the original input/profile gates.
+pub(crate) fn extract_evidence(
+    i: VerificationInput<'_>,
+    r: &mut VerificationResult,
+) -> Option<AttestationResponse> {
     for (name, data) in [
         ("report", i.report_json),
         ("amd_chain", i.amd_chain_pem),
@@ -270,10 +294,11 @@ fn verify_inner(
                 "missing_input",
                 name.into(),
             );
-            return;
+            return None;
         }
     }
     let envelope: EvidenceEnvelope = check!(
+        r,
         Stage::Profile,
         Status::InvalidEvidence,
         "malformed_evidence",
@@ -286,9 +311,10 @@ fn verify_inner(
             "unsupported_wire_version",
             "Unsupported report profile/version".into(),
         );
-        return;
+        return None;
     }
     let response: AttestationResponse = check!(
+        r,
         Stage::Evidence,
         Status::InvalidEvidence,
         "malformed_evidence",
@@ -304,15 +330,27 @@ fn verify_inner(
             "input_too_large",
             "Certificate/IMA limits exceeded".into(),
         );
-        return;
+        return None;
     }
+    Some(response)
+}
+/// Authenticate caller-selected endorsements and establish SNP facts.
+pub(crate) fn verify_platform_integrity(
+    i: VerificationInput<'_>,
+    p: &VerifierPolicy,
+    c: &VerificationContext,
+    response: &AttestationResponse,
+    r: &mut VerificationResult,
+) -> Option<PlatformFacts> {
     let snp = check!(
+        r,
         Stage::SnpReport,
         Status::InvalidEvidence,
         "malformed_hcl",
         formats::snp(&response.evidence.report)
     );
     let product_hint = check!(
+        r,
         Stage::SnpReport,
         Status::UnsupportedProfile,
         "unsupported_processor",
@@ -325,9 +363,10 @@ fn verify_inner(
             "platform_product_mismatch",
             "Signed SNP processor differs from enrolled product".into(),
         );
-        return;
+        return None;
     }
     let chain = check!(
+        r,
         Stage::Endorsements,
         Status::InvalidEvidence,
         "invalid_endorsements",
@@ -340,27 +379,31 @@ fn verify_inner(
             "endorsement_chain_invalid",
             "AMD root differs from enrolled anchor".into(),
         );
-        return;
+        return None;
     }
     let ask = check!(
+        r,
         Stage::Endorsements,
         Status::InvalidEvidence,
         "invalid_endorsements",
         crypto::cert(&chain[0])
     );
     let ark = check!(
+        r,
         Stage::Endorsements,
         Status::InvalidEvidence,
         "invalid_endorsements",
         crypto::cert(&chain[1])
     );
     let vcek = check!(
+        r,
         Stage::Endorsements,
         Status::InvalidEvidence,
         "invalid_endorsements",
         crypto::cert(i.vcek_der)
     );
     check!(
+        r,
         Stage::Endorsements,
         Status::InvalidEvidence,
         "endorsement_chain_invalid",
@@ -371,6 +414,7 @@ fn verify_inner(
         "Pinned AMD ARK → ASK → VCEK chain and certificate validity verified",
     );
     check!(
+        r,
         Stage::SnpSignature,
         Status::InvalidEvidence,
         "snp_signature_invalid",
@@ -387,9 +431,10 @@ fn verify_inner(
             "snp_tcb_inconsistent",
             "Reported/committed TCB mismatch".into(),
         );
-        return;
+        return None;
     }
     check!(
+        r,
         Stage::VcekCorrespondence,
         Status::InvalidEvidence,
         "endorsement_report_mismatch",
@@ -399,10 +444,23 @@ fn verify_inner(
         Stage::VcekCorrespondence,
         "Signed SNP product, chip ID and TCB match VCEK extensions",
     );
-    if snp.vmpl != 0
-        || snp.policy & (1 << 19 | 1 << 18) != 0
-        || hex::encode(snp.measurement) != p.platform.launch_measurement
-        || snp
+    Some(PlatformFacts {
+        vmpl: snp.vmpl.into(),
+        policy: snp.policy,
+        measurement: snp.measurement.to_vec(),
+        tcb: snp.tcb,
+    })
+}
+/// Apply enrollment before attempting downstream HCL/quote checks, as before.
+pub(crate) fn apply_platform_policy(
+    p: &VerifierPolicy,
+    facts: &PlatformFacts,
+    r: &mut VerificationResult,
+) -> Option<()> {
+    if facts.vmpl != 0
+        || facts.policy & (1 << 19 | 1 << 18) != 0
+        || hex::encode(&facts.measurement) != p.platform.launch_measurement
+        || facts
             .tcb
             .iter()
             .zip(p.platform.minimum_tcb)
@@ -414,7 +472,7 @@ fn verify_inner(
             "platform_policy_mismatch",
             "VMPL/debug/migration/launch measurement/TCB policy mismatch".into(),
         );
-        return;
+        return None;
     }
     r.pass(
         Stage::PlatformPolicy,
@@ -424,11 +482,20 @@ fn verify_inner(
         "platform": {
             "stage": "snp_signature",
             "product": p.platform.product,
-            "reported_tcb": snp.tcb,
-            "launch_measurement": hex::encode(snp.measurement),
+            "reported_tcb": facts.tcb,
+            "launch_measurement": hex::encode(&facts.measurement),
         },
     });
+    Some(())
+}
+/// Establish HCL -> AK -> quote -> nonce/certificate/IMA/PCR relationships.
+pub(crate) fn verify_quote_integrity(
+    c: &VerificationContext,
+    response: &AttestationResponse,
+    r: &mut VerificationResult,
+) -> Option<()> {
     let h = check!(
+        r,
         Stage::HclKey,
         Status::InvalidEvidence,
         "malformed_hcl",
@@ -441,7 +508,7 @@ fn verify_inner(
             "hcl_binding_invalid",
             "HCL hash differs from SNP report_data".into(),
         );
-        return;
+        return None;
     }
     r.pass(
         Stage::HclKey,
@@ -449,6 +516,7 @@ fn verify_inner(
     );
     r.verified_artifacts["vtpm_key_sha256"] = json!(sha256(&h.spki));
     let quote = check!(
+        r,
         Stage::QuoteSignature,
         Status::InvalidEvidence,
         "quote_binding_invalid",
@@ -459,6 +527,7 @@ fn verify_inner(
         "AK signature and TPM quote header verified",
     );
     let cert_der = check!(
+        r,
         Stage::Certificate,
         Status::InvalidEvidence,
         "invalid_certificate",
@@ -466,6 +535,7 @@ fn verify_inner(
     )
     .remove(0);
     let cert = check!(
+        r,
         Stage::Certificate,
         Status::InvalidEvidence,
         "invalid_certificate",
@@ -478,9 +548,10 @@ fn verify_inner(
             "ca_certificate_unsupported",
             "Expected leaf certificate".into(),
         );
-        return;
+        return None;
     }
     check!(
+        r,
         Stage::QuoteBinding,
         Status::InvalidEvidence,
         "quote_binding_invalid",
@@ -494,6 +565,7 @@ fn verify_inner(
     r.verified_artifacts["certificate_der_base64"] = json!(base64::encode(&cert_der));
     r.verified_artifacts["certificate_sha256"] = json!(sha256(&cert_der));
     check!(
+        r,
         Stage::QuotedPcrs,
         Status::InvalidEvidence,
         "quote_binding_invalid",
@@ -503,15 +575,25 @@ fn verify_inner(
         Stage::QuotedPcrs,
         "Signed PCR banks, selection, positions and digest verified",
     );
+    Some(())
+}
+/// Appraise only authenticated quote/IMA facts against exact selected references.
+pub(crate) fn appraise_reference(
+    reference_json: &[u8],
+    p: &VerifierPolicy,
+    response: &AttestationResponse,
+    r: &mut VerificationResult,
+) -> Option<()> {
     let Some(reference) = appraise_ima_reference(
-        i.reference_json,
+        reference_json,
         &p.reference.sha256,
         &response.evidence.ima_measurements,
         r,
     ) else {
-        return;
+        return None;
     };
     let algo = check!(
+        r,
         Stage::BootAggregate,
         Status::PolicyMismatch,
         "measurement_mismatch",
@@ -533,6 +615,7 @@ fn verify_inner(
         .get_pcr_bank(algo)
         .expect("bank validated by boot aggregate");
     check!(
+        r,
         Stage::Pcr10,
         Status::PolicyMismatch,
         "measurement_mismatch",
@@ -546,6 +629,7 @@ fn verify_inner(
     r.coverage["ima_entries"] = json!(response.evidence.ima_measurements.len());
     r.status = Status::Verified;
     r.reason = "reference_match".into();
+    Some(())
 }
 /// Authenticate reference bytes and compare the already quote-bound IMA list.
 ///

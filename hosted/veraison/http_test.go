@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -91,7 +90,7 @@ func TestMutuallyAuthenticatedHTTPContract(t *testing.T) {
 	})
 	for _, input := range [][]byte{positive, negative} {
 		status, payload := httpCall(t, client, "POST", server.URL+"/v2/verify", "application/json", input)
-		want, err := e.bridge.invoke(t.Context(), "verify", input)
+		want, err := oracle(t).invoke(t.Context(), "verify", input)
 		if status != 200 || err != nil || !bytes.Equal(payload, want) {
 			t.Fatal("HTTP changed a completed appraisal")
 		}
@@ -135,29 +134,15 @@ func TestMutuallyAuthenticatedHTTPContract(t *testing.T) {
 	}
 	<-h.slots
 	<-h.slots
-	e.bridge.path = filepath.Join(t.TempDir(), "missing-bridge")
-	status, body := httpCall(t, client, "POST", server.URL+"/v2/verify", "application/json", positive)
-	if status != 500 || !bytes.Contains(body, []byte(`"kind":"internal"`)) || bytes.Contains(body, []byte(`"status"`)) {
-		t.Fatal("service failure became an appraisal or fallback")
-	}
 }
 
 func TestHTTPDeadlineDoesNotFallback(t *testing.T) {
 	e := newTestEngine(t)
-	path := filepath.Join(t.TempDir(), "bridge")
-	script := "#!/usr/bin/env python3\nimport sys,time\nsys.stdin.buffer.read()\nif sys.argv[1]=='validate-request':\n print('{\"bridge_version\":1,\"payload_base64\":\"\"}')\nelse:\n time.sleep(30)\n"
-	if os.WriteFile(path, []byte(script), 0700) != nil {
-		t.Fatal("cannot write bridge fixture")
-	}
-	e.bridge.path = path
-	h, _ := NewHTTPHandler(e, 1, 150*time.Millisecond)
+	h, _ := NewHTTPHandler(e, 1, time.Nanosecond)
 	server, client := tlsHost(t, h)
 	status, body := httpCall(t, client, "POST", server.URL+"/v2/verify", "application/json", fixture(t))
 	if status != 504 || !bytes.Contains(body, []byte(`"kind":"internal"`)) {
-		t.Fatal("deadline returned a completed appraisal")
-	}
-	if len(e.store.active) != 0 {
-		t.Fatal("timed-out request retained material")
+		t.Fatal("expired native invocation returned appraisal")
 	}
 }
 

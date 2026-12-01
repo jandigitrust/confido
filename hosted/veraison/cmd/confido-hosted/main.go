@@ -30,7 +30,6 @@ func main() {
 // run validates operator configuration and drains bridge work on termination.
 func run() error {
 	listen := flag.String("listen", "127.0.0.1:8443", "HTTPS listen address")
-	bridge := flag.String("bridge", "", "absolute path to confido-veraison-bridge")
 	cert := flag.String("tls-cert", "", "server certificate file")
 	key := flag.String("tls-key", "", "server private key file")
 	clientCA := flag.String("client-ca", "", "CA file authorizing service clients")
@@ -38,8 +37,8 @@ func run() error {
 	concurrency := flag.Int("max-concurrent", 4, "maximum in-flight operations")
 	timeout := flag.Duration("timeout", 30*time.Second, "overall request deadline")
 	flag.Parse()
-	if *cert == "" || *key == "" || *clientCA == "" || *earKey == "" || *bridge == "" || *timeout <= 0 {
-		return fmt.Errorf("bridge, TLS certificate/key, client CA, EAR key and positive timeout are required")
+	if *cert == "" || *key == "" || *clientCA == "" || *earKey == "" || *timeout <= 0 {
+		return fmt.Errorf("TLS certificate/key, client CA, EAR key and positive timeout are required")
 	}
 	caBytes, err := os.ReadFile(*clientCA)
 	if err != nil {
@@ -57,7 +56,7 @@ func run() error {
 	if err := signer.Init(earsigner.Cfg{Alg: "EdDSA"}, signingKey); err != nil {
 		return fmt.Errorf("invalid EAR signing key")
 	}
-	engine, err := hosted.New(*bridge, signer)
+	engine, err := hosted.New(signer)
 	if err != nil {
 		return err
 	}

@@ -10,12 +10,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
-	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/lestrrat-go/jwx/v3/jwk"
 	"github.com/veraison/corim/comid"
@@ -27,21 +25,6 @@ import (
 	"github.com/veraison/services/vts/trustedservices"
 )
 
-func bridgePath(t *testing.T) string {
-	t.Helper()
-	path := os.Getenv("CONFIDO_BRIDGE")
-	if path == "" {
-		var err error
-		path, err = filepath.Abs("../bridge/target/debug/confido-veraison-bridge")
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatal("build the Rust bridge before testing")
-	}
-	return path
-}
 func newTestEngine(t *testing.T) *Engine {
 	t.Helper()
 	_, private, err := ed25519.GenerateKey(rand.Reader)
@@ -60,7 +43,7 @@ func newTestEngine(t *testing.T) *Engine {
 	if err := signer.Init(earsigner.Cfg{Alg: "EdDSA"}, raw); err != nil {
 		t.Fatal("signer initialization failed")
 	}
-	e, err := New(bridgePath(t), signer)
+	e, err := New(signer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +106,7 @@ func TestBaselineParity(t *testing.T) {
 	if path == "" {
 		t.Fatal("run check.py to build the pinned baseline oracle")
 	}
-	oracle, err := newBridge(path)
+	oracle, err := newOracle(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +242,7 @@ func TestConcurrentRequestIsolation(t *testing.T) {
 	expected := make([][]byte, 2)
 	for i, input := range inputs {
 		var err error
-		expected[i], err = e.bridge.invoke(context.Background(), "verify", input)
+		expected[i], err = oracle(t).invoke(context.Background(), "verify", input)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -299,7 +282,7 @@ func TestStoreScopeAndSubstitution(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.store.remove(a.id)
-	b, err := e.store.admit(context.Background(), []byte("another snapshot"))
+	b, err := e.store.admit(context.Background(), append(fixture(t), ' '))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +305,7 @@ func TestStoreScopeAndSubstitution(t *testing.T) {
 	if e.store.AddCorimBytes(nil, "global", true) == nil || e.store.SetEndorsementsState("global", nil, true) == nil {
 		t.Fatal("request store permits provisioning")
 	}
-	s := &confidoScheme{store: e.store, bridge: e.bridge}
+	s := &confidoScheme{store: e.store}
 	evidence := &appraisal.Evidence{TenantID: a.id, Data: a.input, MediaType: mediaType, Nonce: a.env.Instance.Bytes()}
 	if s.ValidateEvidenceIntegrity(evidence, []*comid.KeyTriple{b.anchor}, []*comid.ValueTriple{a.reference}) == nil {
 		t.Fatal("substituted anchor accepted")
@@ -425,66 +408,6 @@ func TestCancelledRequestDoesNotAdmit(t *testing.T) {
 	}
 }
 
-func TestBridgeProtocolAndProcessFailures(t *testing.T) {
-	for name, body := range map[string]string{
-		"crash":          "sys.stderr.write('PRIVATE_BRIDGE_FAILURE'); sys.exit(7)",
-		"bad-json":       "print('PRIVATE_BRIDGE_FAILURE')",
-		"wrong-version":  "print('{\"bridge_version\":2,\"payload_base64\":\"\"}')",
-		"unknown-kind":   "print('{\"bridge_version\":1,\"kind\":\"PRIVATE_BRIDGE_FAILURE\"}')",
-		"invalid-result": "print('{\"bridge_version\":1,\"payload_base64\":\"e30=\"}')",
-		"oversize":       "sys.stdout.write('x' * (25 * 1024 * 1024))",
-		"technical":      "print('{\"bridge_version\":1,\"kind\":\"internal\"}')",
-	} {
-		t.Run(name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "bridge")
-			if err := os.WriteFile(path, []byte("#!/usr/bin/env python3\nimport sys,time\nsys.stdin.buffer.read()\n"+body+"\n"), 0700); err != nil {
-				t.Fatal(err)
-			}
-			bridge, err := newBridge(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			result, err := bridge.invoke(context.Background(), "verify", fixture(t))
-			if kind(err) != "internal" || result != nil {
-				t.Fatal("technical bridge failure returned an appraisal")
-			}
-			if bytes.Contains([]byte(err.Error()), []byte("PRIVATE")) {
-				t.Fatal("private bridge diagnostics leaked")
-			}
-		})
-	}
-	t.Run("deadline", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "bridge")
-		if err := os.WriteFile(path, []byte("#!/usr/bin/env python3\nimport time\ntime.sleep(30)\n"), 0700); err != nil {
-			t.Fatal(err)
-		}
-		bridge, _ := newBridge(path)
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-		defer cancel()
-		start := time.Now()
-		_, err := bridge.invoke(ctx, "verify", fixture(t))
-		if kind(err) != "internal" || time.Since(start) > 3*time.Second {
-			t.Fatal("bridge exceeded cancellation budget")
-		}
-	})
-}
-
-func TestBridgeFailureInsideVTS(t *testing.T) {
-	for _, reply := range []string{`{"bridge_version":1,"kind":"internal"}`, `PRIVATE_BRIDGE_FAILURE`} {
-		e := newTestEngine(t)
-		path := filepath.Join(t.TempDir(), "bridge")
-		script := "#!/usr/bin/env python3\nimport sys\nsys.stdin.buffer.read()\nif sys.argv[1]=='validate-request':\n print('{\"bridge_version\":1,\"payload_base64\":\"\"}')\nelse:\n print('" + reply + "')\n"
-		if os.WriteFile(path, []byte(script), 0700) != nil {
-			t.Fatal("cannot write bridge fixture")
-		}
-		e.bridge.path = path
-		payload, err := e.Verify(context.Background(), fixture(t))
-		if kind(err) != "internal" || payload != nil || len(e.store.active) != 0 {
-			t.Fatal("VTS bridge failure became an appraisal or retained material")
-		}
-	}
-}
-
 type lookupFailureScheme struct {
 	handler.ISchemeHandler
 	anchor bool
@@ -521,7 +444,7 @@ func TestNoAmbientOPAPolicy(t *testing.T) {
 	t.Setenv("POLICY_BACKEND", "invalid-operator-backend")
 	t.Setenv("VTS_POLICY_BACKEND", "invalid-operator-backend")
 	e := newTestEngine(t)
-	want, err := e.bridge.invoke(context.Background(), "verify", fixture(t))
+	want, err := oracle(t).invoke(context.Background(), "verify", fixture(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,13 +485,123 @@ func TestInvalidConfigurationFailsBeforeVTS(t *testing.T) {
 	}
 }
 
-func TestBridgeOutputBudgetDuringPipeCopy(t *testing.T) {
-	var output cappedBuffer
-	// Hide WriterTo as an OS pipe reader does. An accidental ReaderFrom on
-	// the destination must not bypass the budget while consuming a response.
-	reader := struct{ io.Reader }{Reader: bytes.NewReader(bytes.Repeat([]byte{' '}, maxBridgeReply+1))}
-	_, err := io.Copy(&output, reader)
-	if err == nil || output.buffer.Len() > maxBridgeReply {
-		t.Fatal("pipe copy bypassed the bridge output budget")
+// Only the independent pre-migration oracle runs in a worker process.
+func oracle(t *testing.T) *baselineOracle {
+	t.Helper()
+	b, err := newOracle(os.Getenv("CONFIDO_BASELINE_BRIDGE"))
+	if err != nil {
+		t.Fatal("build baseline oracle with check.py")
+	}
+	return b
+}
+func TestNativeDependenciesAndMaterials(t *testing.T) {
+	raw, err := stageCall(context.Background(), 0, 1, fixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := strconv.ParseUint(string(raw), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stageCall(context.Background(), handle, 7, nil)
+	if _, err := stageCall(context.Background(), handle, 5, nil); kind(err) != "internal" {
+		t.Fatal("quote skipped platform dependencies")
+	}
+	extracted, err := stageCall(context.Background(), handle, 2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(extracted, []byte(`"validation":"untrusted"`)) || !bytes.Contains(extracted, []byte(`"ima_entries"`)) {
+		t.Fatal("missing real untrusted evidence claims")
+	}
+	wrong := []byte(`{"chain":"","vcek":"","policy":""}`)
+	if _, err := stageCall(context.Background(), handle, 3, wrong); kind(err) != "internal" {
+		t.Fatal("selected material substitution accepted")
+	}
+	if _, err := stageCall(context.Background(), handle, 6, nil); kind(err) != "internal" {
+		t.Fatal("appraisal skipped integrity")
+	}
+	if _, err := stageCall(context.Background(), 0xffffffffffffffff, 2, nil); kind(err) != "internal" {
+		t.Fatal("invalid native handle accepted")
+	}
+}
+
+func TestLinkedNativeArchiveIdentity(t *testing.T) {
+	archive, err := os.ReadFile("../native/target/release/libconfido_native.a")
+	if err != nil {
+		t.Fatal("native build archive missing")
+	}
+	hash := sha256.Sum256(archive)
+	if NativeArchiveSHA256() != hex.EncodeToString(hash[:]) {
+		t.Fatal("Go build reused an older Rust archive")
+	}
+}
+
+type observingScheme struct {
+	handler.ISchemeHandler
+	store     *requestStore
+	mutation  string
+	extracted bool
+	integrity bool
+	appraised bool
+}
+
+func (s *observingScheme) ExtractClaims(e *appraisal.Evidence, a []*comid.KeyTriple) (map[string]any, error) {
+	claims, err := s.ISchemeHandler.ExtractClaims(e, a)
+	if err != nil {
+		return nil, err
+	}
+	evidence, ok := claims["evidence"].(map[string]any)
+	s.extracted = ok && evidence["validation"] == "untrusted" && evidence["ima_entries"].(float64) > 0
+	return claims, nil
+}
+func (s *observingScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, a []*comid.KeyTriple, v []*comid.ValueTriple) error {
+	r, err := s.store.fromEvidence(e)
+	if err != nil {
+		return err
+	}
+	switch s.mutation {
+	case "chain":
+		r.anchors.Chain = []byte("substituted")
+	case "vcek":
+		r.anchors.Vcek = []byte("substituted")
+	case "policy":
+		r.anchors.Policy = []byte("substituted")
+	case "reference":
+		r.referenceBytes = []byte("substituted")
+	}
+	err = s.ISchemeHandler.ValidateEvidenceIntegrity(e, a, v)
+	s.integrity = err == nil
+	return err
+}
+func (s *observingScheme) AppraiseClaims(c map[string]any, v []*comid.ValueTriple) (*ear.AttestationResult, error) {
+	result, err := s.ISchemeHandler.AppraiseClaims(c, v)
+	s.appraised = err == nil
+	return result, err
+}
+func TestHooksConsumeSelectedMaterial(t *testing.T) {
+	for _, mutation := range []string{"", "chain", "vcek", "policy", "reference"} {
+		t.Run(mutation, func(t *testing.T) {
+			e := newTestEngine(t)
+			base, err := e.vts.SchemePluginManager.LookupByMediaType(mediaType)
+			if err != nil {
+				t.Fatal(err)
+			}
+			observer := &observingScheme{ISchemeHandler: base, store: e.store, mutation: mutation}
+			e.vts.SchemePluginManager = registry[handler.ISchemeHandler]{value: observer}
+			result, err := e.Verify(context.Background(), fixture(t))
+			if !observer.extracted {
+				t.Fatal("extraction did not process actual evidence")
+			}
+			if mutation == "" {
+				if err != nil || len(result) == 0 || !observer.integrity || !observer.appraised {
+					t.Fatal("VTS did not complete staged processing")
+				}
+			} else {
+				if kind(err) != "internal" || result != nil {
+					t.Fatal("looked-up material was not consumed")
+				}
+			}
+		})
 	}
 }

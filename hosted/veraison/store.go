@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"strings"
 	"sync"
 
@@ -15,25 +16,54 @@ import (
 	"github.com/veraison/services/vts/appraisal"
 )
 
-// admittedRequest owns an immutable input snapshot and single-assignment result.
-// Receipts deliberately do not assert CoRIM provisioning: even missing/invalid
-// material must reach Rust and yield its original completed negative appraisal.
+// admittedRequest owns an immutable snapshot, native stage state and exact
+// material extensions attached to its upstream lookup records.
 type admittedRequest struct {
-	id        string
-	digest    string
-	input     []byte
-	ctx       context.Context
-	env       *comid.Environment
-	anchor    *comid.KeyTriple
-	reference *comid.ValueTriple
-	mu        sync.Mutex
-	result    []byte
+	id             string
+	digest         string
+	input          []byte
+	ctx            context.Context
+	env            *comid.Environment
+	anchor         *comid.KeyTriple
+	reference      *comid.ValueTriple
+	mu             sync.Mutex
+	result         []byte
+	handle         uint64
+	anchors        anchorMaterial
+	referenceBytes []byte
 }
 
 type requestStore struct {
 	pluginInfo
 	mu     sync.RWMutex
 	active map[string]*admittedRequest
+}
+
+// selectedAnchors resolves the typed extension on a returned key triple. The
+// bytes are consumed by Rust, not merely checked as an association receipt.
+// Upstream CoMID keys cannot represent arbitrary invalid/empty legacy PEM/DER;
+// parsing them here would change which negative appraisal/check is returned.
+func (s *requestStore) selectedAnchors(r *admittedRequest, triples []*comid.KeyTriple) (anchorMaterial, error) {
+	if len(triples) != 1 || triples[0] != r.anchor {
+		return anchorMaterial{}, internal()
+	}
+	return r.anchors, nil
+}
+
+// selectedReference returns the exact reference extension selected by VTS.
+func (s *requestStore) selectedReference(r *admittedRequest, triples []*comid.ValueTriple) ([]byte, error) {
+	if len(triples) != 1 || triples[0] != r.reference {
+		return nil, internal()
+	}
+	return r.referenceBytes, nil
+}
+
+// anchorMaterial is the typed Confido extension for exact caller material.
+// CoMID cannot encode malformed/incomplete PEM/DER while preserving negatives.
+type anchorMaterial struct {
+	Chain  []byte `json:"chain"`
+	Vcek   []byte `json:"vcek"`
+	Policy []byte `json:"policy"`
 }
 
 func newStore() *requestStore {
@@ -54,6 +84,19 @@ func (s *requestStore) admit(ctx context.Context, input []byte) (*admittedReques
 	digest := sha256.Sum256(input)
 	r := &admittedRequest{id: id, digest: hex.EncodeToString(digest[:]), input: bytes.Clone(input), ctx: ctx, env: env,
 		anchor: &comid.KeyTriple{Environment: *env}, reference: &comid.ValueTriple{Environment: *env}}
+	var envelope struct {
+		Inputs struct {
+			Chain     []byte `json:"amd_chain"`
+			Vcek      []byte `json:"vcek"`
+			Reference []byte `json:"reference"`
+		} `json:"inputs"`
+		Policy []byte `json:"policy"`
+	}
+	if json.Unmarshal(input, &envelope) != nil {
+		return nil, internal()
+	}
+	r.anchors = anchorMaterial{envelope.Inputs.Chain, envelope.Inputs.Vcek, envelope.Policy}
+	r.referenceBytes = envelope.Inputs.Reference
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, exists := s.active[id]; exists {

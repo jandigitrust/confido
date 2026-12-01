@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net"
+	"strconv"
 
 	"github.com/spf13/viper"
 	"github.com/veraison/ear"
@@ -24,15 +25,13 @@ import (
 type Engine struct {
 	vts    *trustedservices.GRPC
 	store  *requestStore
-	bridge *processBridge
 	signer earsigner.IEarSigner
 }
 
 // New constructs the real upstream VTS pipeline. The supplied signer must be
 // initialized and safe for concurrent use (the supported service uses JWT).
-func New(bridgePath string, signer earsigner.IEarSigner) (*Engine, error) {
-	bridge, err := newBridge(bridgePath)
-	if err != nil || signer == nil {
+func New(signer earsigner.IEarSigner) (*Engine, error) {
+	if signer == nil {
 		return nil, internal()
 	}
 	alg, publicKey, err := signer.GetEARSigningPublicKey()
@@ -45,7 +44,7 @@ func New(bridgePath string, signer earsigner.IEarSigner) (*Engine, error) {
 		return nil, internal()
 	}
 	store := newStore()
-	scheme := &confidoScheme{pluginInfo: pluginInfo{name: "confido-scheme"}, store: store, bridge: bridge}
+	scheme := &confidoScheme{pluginInfo: pluginInfo{name: "confido-scheme"}, store: store}
 	// VTS logs whole appraisals at Info and claims at Debug. Suppress those
 	// internal logs; host applications may record safe categories separately.
 	logger := zap.NewNop().Sugar()
@@ -89,7 +88,7 @@ func New(bridgePath string, signer earsigner.IEarSigner) (*Engine, error) {
 		_ = vts.Close()
 		return nil, internal()
 	}
-	return &Engine{vts: vts, store: store, bridge: bridge, signer: signer}, nil
+	return &Engine{vts: vts, store: store, signer: signer}, nil
 }
 
 // Close releases the VTS. The caller first stops accepting and drains requests.
@@ -98,7 +97,7 @@ func (e *Engine) Close() error { return e.vts.Close() }
 // ValidateConfiguration retains prepared-configuration-v1's early checks,
 // without provisioning material, caching a verdict or appraising evidence.
 func (e *Engine) ValidateConfiguration(ctx context.Context, config []byte) error {
-	_, err := e.bridge.invoke(ctx, "validate-configuration", config)
+	_, err := stageCall(ctx, 0, 8, config)
 	return err
 }
 
@@ -109,14 +108,20 @@ func (e *Engine) Verify(ctx context.Context, input []byte) ([]byte, error) {
 		return nil, &Failure{Kind: "resource_limit"}
 	}
 	input = bytes.Clone(input)
-	// Reject invalid local policy/context before admission and VTS effects.
-	if _, err := e.bridge.invoke(ctx, "validate-request", input); err != nil {
+	native, err := stageCall(ctx, 0, 1, input)
+	if err != nil {
 		return nil, err
 	}
+	handle, err := strconv.ParseUint(string(native), 10, 64)
+	if err != nil {
+		return nil, internal()
+	}
+	defer stageCall(context.Background(), handle, 7, nil)
 	r, err := e.store.admit(ctx, input)
 	if err != nil {
 		return nil, err
 	}
+	r.handle = handle
 	defer e.store.remove(r.id)
 	response, err := e.vts.GetAttestation(ctx, &proto.AttestationToken{
 		TenantId: r.id, Data: r.input, MediaType: mediaType, Nonce: r.env.Instance.Bytes(),
