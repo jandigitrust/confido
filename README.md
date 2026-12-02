@@ -4,13 +4,7 @@ Confido appraises confidential-computing evidence through Veraison and returns
 the original signed EAR. Relying parties authenticate the signature and check it
 against their own challenge, request, policy selection and time window.
 
-| Component | Responsibility |
-| --- | --- |
-| `hosted/veraison` | SNP, HCL, TPM and IMA verification, CoRIM references, OPA appraisal and EAR signing |
-| `verifier` (Rust crate `confido`) | Typed context selection, bounded wire adaptation, retained expectation and EAR admission |
-| `client` and `cli` | Producer collection, C ABI and HTTPS adapters, local attempt and file handling |
-| `sdk/python` | Python collection and native/service appraisal through the same result contract |
-| `sdk/javascript` and `extension` | JavaScript collection and service appraisal, WASM admission, explicit extension UI selection |
+The [architecture and ownership map](docs/architecture.md) covers the native engine, fixed Rego models, relying-party SDKs and service. The [contract catalog](contracts/README.md) defines supported versions and exact byte identities.
 
 | Context | Required measurement proposition | Consumers |
 | --- | --- | --- |

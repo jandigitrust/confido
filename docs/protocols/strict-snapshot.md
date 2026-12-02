@@ -2,7 +2,7 @@
 
 `attested-snapshot/3` requires `azure-hcl-rsa-sha256-ima-replay-vcek/3`,
 configuration schema 4 and `snapshot-baseline/3`. The caller freezes these choices
-through the SDK. Native request-v4, wire-v1, CoRIM material and C ABI 2 are shared
+through the SDK. Native request-v4, wire-v1, CoRIM material and C ABI 3 are shared
 with the measured profile. The executable policy digest differs. Every affirming
 strict EAR requires the measured profile's boot aggregate, exact ordered manifest,
 enrolled log digest and PCR10, and both additional prerequisites below.

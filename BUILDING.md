@@ -16,7 +16,7 @@ python3 scripts/build_native.py
 ```
 
 For full snapshot/consumer acceptance, install CPython 3.15.2, httpx 0.28.1,
-Node 24, wasm32-unknown-unknown and wasm-bindgen CLI 0.2.100, then run:
+maturin 1.15.0, Node 24, wasm32-unknown-unknown and wasm-bindgen CLI 0.2.100, then run:
 
 ```sh
 python3.15 scripts/check_snapshot.py --python python3.15 --report .artifacts/snapshot.json
@@ -37,5 +37,15 @@ make -C sdk/python install PYTHON=python3.15
 ```
 
 The Makefile generates resolved dependency attribution and installs the current
-manifest version through pip. Package SemVer is `0.3.0-alpha.2`, Python PEP 440 is
-`0.3.0a2`, native request generation is 4 and C ABI remains 2.
+manifest version through pip. Package SemVer is `0.3.0-alpha.3`, Python PEP 440 is
+`0.3.0a3`, native request generation is 4 and C ABI is 3.
+
+## Upstream sources and release artifacts
+
+Run `python3 scripts/prepare_veraison.py` to fetch the pinned Veraison Services Git tree. Upstream filenames prevent distribution of this revision through a Go module ZIP. The preparer verifies the clean base and constructs a detached worktree with exactly two additions from `internal/veraison/upstream`. It reports the combined source identity. The root module replace points at this prepared tree.
+
+Offline builders can supply a full clean Git checkout at `.deps/services` at the catalog revision and run `python3 scripts/prepare_veraison.py --offline`. Preload the normal Go module cache from a connected trusted build using `go mod download` and the Cargo cache using the locked manifests. Build with `GOPROXY=off` and `CARGO_NET_OFFLINE=true`. Preparation happens before compilation. Appraisal uses operator-supplied local material.
+
+Install or copy the native artifacts from `.artifacts/native/`. The wheel contains result admission and Python adapters. Direct evidence appraisal requires the separate matching shared library. The JS/WASM package requires an explicitly approved service for evidence appraisal. Wheel build targets outside Linux amd64/glibc qualify only their independently tested portable package paths.
+
+After the full runner and both extension builds, run `python3.15 scripts/release_manifest.py`. The external manifest binds the executable, library/header, CLI, wheel, JS/WASM, browser archives and native notices to their actual bytes. Runtime and qualification harness have separate input hashes. Browser packages are unsigned unpacked-extension distributions, tested locally.

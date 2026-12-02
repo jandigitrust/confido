@@ -1,0 +1,18 @@
+{
+  "profile": "tag:github.com,2026:jandigitrust/confido/attested-snapshot/3",
+  "class_oid": "1.3.6.1.4.1.57264.1.19.1",
+  "launch_instance_hex": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "10": "1111111111111111111111111111111111111111111111111111111111111111",
+  "11": "688b8981d0512b1fd4d73f1c17833eb8a438f513b86a5de0cd9c57dbfea2c88c",
+  "12": [
+    {
+      "name": "boot_aggregate",
+      "PCR": 10,
+      "template_hash": "0000000000000000000000000000000000000000",
+      "ima_template": "ima-ng",
+      "filedata_alg": "sha256",
+      "filedata_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "filename_hint": "boot_aggregate"
+    }
+  ]
+}

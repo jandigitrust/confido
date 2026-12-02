@@ -43,3 +43,11 @@ HTTPS client authentication depends on the host transport. A browser installatio
 supplies neither a workload TLS exporter nor a hardware identity to this SDK.
 
 Select `attested-snapshot/3` and its independently approved model digest for full JAN replay and VCEK correspondence. [Exact profile and model pairs](../architecture.md)
+
+For caller-owned Rust TLS settings, pass the configured `reqwest::ClientBuilder` to
+`confido_client::HttpsClient::new(builder, Duration::from_secs(30))`. Rust's
+`NativeEngine::appraise_attempt(id, budget_ms, request, key, expected)` and Python's
+`engine.appraise(request, key, expectation, attempt_id=id, budget_ms=budget)`
+expose relative budgets. Another caller thread can invoke `cancel(id)` while
+that attempt is active. The [invocation contract](invocation.md) describes error
+categories, execution limits and verifier-key rotation.

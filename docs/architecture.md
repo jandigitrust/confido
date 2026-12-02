@@ -8,16 +8,24 @@ instance and minimum reported TCB. Snapshot reference keys 10 and 11 contain the
 enrolled PCR10 and canonical IMA log digest. Measured and strict contexts also
 require the exact ordered manifest at key 12.
 
-| Context | Configuration | Profile | Model |
-| --- | --- | --- | --- |
-| `attested-snapshot/1` | 2 | `azure-hcl-rsa-sha256-enrolled-pcr10/1` | `snapshot-baseline/1` |
-| `attested-snapshot/2` | 3 | `azure-hcl-rsa-sha256-boot-ima/2` | `snapshot-baseline/2` |
-| `attested-snapshot/3` | 4 | `azure-hcl-rsa-sha256-ima-replay-vcek/3` | `snapshot-baseline/3` |
+| Owner | Responsibility |
+| --- | --- |
+| verifier | Public immutable Go engine, application logger and signer |
+| internal/veraison | Listener-free upstream VTS constructor and scoped scheme/store registration |
+| internal/profiles/azurehcl and internal/ima | HCL/AK/TPM joins, custom reference material, measurements and replay |
+| internal/material and internal/policy | Offline admission, namespace and rendered fixed Rego |
+| contracts | Version and capability catalog, JSON schemas and byte identities |
+| internal/httpapi, cmd/confido-verifier and cmd/libconfido | mTLS facade, executable and C ABI |
+| sdk/rust/core | Portable wire adaptation and original EAR admission |
+| sdk/rust/client and cli | Collection, safe HTTPS client and C library invocation |
+| sdk/python, sdk/javascript and extension | Python package, compiled WASM/JS and browser callers |
+
+The [catalog](../contracts/capabilities.json) defines the configuration, context, evidence profile and model combinations. VTS uses request-local handlers and borrowed immutable store/policy dependencies. Upstream GetAttestation owns extraction, selector queries, integrity, reference appraisal, OPA and EAR finalization.
 
 ## Evidence and result
 
 Snapshot request schema 4 contains the explicit context, independent 32-byte
-nonce, original evidence JSON and the approved material and effective-model
+nonce, original evidence JSON and the approved material and rendered fixed-policy
 SHA-256 digests. The JAN wire adapter preserves the signed SNP report and original
 TPMS_ATTEST. The chain-verified VCEK authenticates the report. Its report_data
 binds the HCL runtime metadata containing the RSA AK. The signed quote binds the
@@ -39,14 +47,14 @@ and workload session ownership at the caller. [SDK contract and examples](protoc
 
 ## Invocation
 
-Go applications initialize upstream logging once, construct `New(signer, admissionJSON)`,
+Go applications call `verifier.InitializeRuntime()` once, construct `New(signer, admissionJSON)`,
 then use `Selection`, `Verify` and `Close`. A bounded configuration has the form
 
 ```json
 {"schema_version":4,"corim":"<base64 approved CoRIM>","model":{"id":"snapshot-baseline/3","minimum_guest_svn":0}}
 ```
 
-C ABI 2 accepts `{"key": <private JWK>, "admission": <configuration>}`. Initialize the
+C ABI 3 accepts `{"key": <private JWK>, "admission": <configuration>}`. Initialize the
 runtime, create an engine handle, verify original request bytes, free every returned
 buffer and close the handle. The Go shared runtime stays loaded for process lifetime.
 The service requires TLS, a configured client CA, its signing key and admitted
@@ -56,7 +64,7 @@ HTTP 200 and `application/ear+jwt`, including authentic negative outcomes. Selec
 input, capacity and deadline errors produce invocation failures. Size limit is 16 MiB.
 Historical-time certificate validation and revocation checking are outside the contract.
 
-[Standalone request-v3](protocols/standalone-snp.md) · [Capability manifest](../contracts/capabilities.json) · [Build and verification](../BUILDING.md) · [Hardware outcomes and private reproduction](qualification/strict-qualification.md)
+[Shared budgets, errors and C lifetime](protocols/invocation.md) · [Standalone request-v3](protocols/standalone-snp.md) · [Capability manifest](../contracts/capabilities.json) · [Build and verification](../BUILDING.md) · [Hardware outcomes and private reproduction](qualification/strict-qualification.md)
 
 ## Importing the Go engine from another module
 

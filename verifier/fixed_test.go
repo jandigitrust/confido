@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/jandigitrust/confido/contracts"
+	"github.com/jandigitrust/confido/internal/material"
 	fixed "github.com/jandigitrust/confido/internal/policy"
+	"github.com/veraison/services/policy"
 )
 
 func TestFixedSelections(t *testing.T) {
@@ -50,8 +52,9 @@ func TestFixedSelections(t *testing.T) {
 	if _, err := e.Verify(ctx, encode(req)); err == nil || err.Error() != fail("deadline").Error() {
 		t.Fatal("expired request")
 	}
-	e.modelSHA256 = contracts.Digest([]byte("inactive policy"))
-	req.ModelSHA256 = e.modelSHA256
+	if err := e.policies.Store.DeactivateAll(policy.PolicyKey{TenantId: material.Tenant, Scheme: material.Scheme, Name: "opa"}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := e.Verify(t.Context(), encode(req)); err == nil || err.Error() != internal().Error() {
 		t.Fatal("inactive policy")
 	}

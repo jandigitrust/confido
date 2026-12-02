@@ -34,7 +34,7 @@ def main():
     scopes = ("core", "client", "cli", "python", "wasm")
     identities = {scope: fingerprint(ROOT, scope) for scope in scopes}
     env = dict(os.environ, PYO3_PYTHON=python)
-    for package in ['sdk/rust/core', 'sdk/rust/client', 'cli', 'sdk/python']:
+    for package in ['sdk/rust/core', 'sdk/rust/client', 'cli']:
         command = 'test' if package in ['sdk/rust/core', 'sdk/rust/client'] else 'build'
         run(['cargo', command, '--locked', '--manifest-path', package+'/Cargo.toml'], env=env)
     run([python, 'scripts/check_verifier_dependencies.py'])
@@ -43,26 +43,28 @@ def main():
     # Install the maintained package and compiled extension outside the checkout.
     with tempfile.TemporaryDirectory(prefix='confido-snapshot-') as directory:
         install = Path(directory)
-        package = install/'confido_client'
-        package.mkdir()
-        shutil.copyfile(ROOT/'sdk/python/python/confido_client/__init__.py', package/'__init__.py')
-        shutil.copyfile(ROOT/'sdk/python/target/debug/lib_native.so', package/'_native.so')
-        run([python, 'sdk/javascript/build_sdk.py', '--out-dir', str(install/'sdk'), '--wasm-bindgen', args.wasm_bindgen])
-        (install/'sdk/package.json').write_text('{"type":"module"}\n')
+        maturin = Path(python).parent/'maturin'
+        run(['make','-C','sdk/python','wheel','PYTHON='+python,'MATURIN='+str(maturin if maturin.is_file() else 'maturin')],env=env)
+        wheel, = (ROOT/'sdk/python/dist').glob('*.whl')
+        run([python,'-m','pip','install','--no-index','--no-deps','--target',str(install),str(wheel)],env=env)
+        sdk=ROOT/'.artifacts/sdk'
+        run([python, 'sdk/javascript/build_sdk.py', '--out-dir', str(sdk), '--wasm-bindgen', args.wasm_bindgen])
+        (sdk/'package.json').write_text('{"type":"module"}\n')
         env.update(PYTHONPATH=str(install), CONFIDO_SNAPSHOT_PYTHON=python,
                    CONFIDO_SNAPSHOT_PYTHON_TEST=str(ROOT/'tests/integration/python_sdk.py'),
+                   CONFIDO_SNAPSHOT_SERVICE=str(ROOT/'.artifacts/native/confido-verifier'),
                    CONFIDO_SNAPSHOT_CLI=str(ROOT/'cli/target/debug/confido-cli'),
                    CONFIDO_SNAPSHOT_LIBRARY=str(ROOT/'.artifacts/native/libconfido.so'),
-                   CONFIDO_SNAPSHOT_BROWSER_SDK=str(install/'sdk'),
+                   CONFIDO_SNAPSHOT_BROWSER_SDK=str(sdk),
                    CONFIDO_SNAPSHOT_BROWSER_TEST=str(ROOT/'tests/integration/browser.mjs'))
         run([python, 'scripts/check_native.py', '--report', str(args.report.resolve())], env=env)
-        run([python, '-m', 'unittest', 'discover', '-s', 'sdk/python/tests', '-v'], env=env)
+        subprocess.run([python, '-m', 'unittest', 'discover', '-s', str(ROOT/'sdk/python/tests'), '-v'], cwd=install,env=env,check=True)
         if identities != {scope: fingerprint(ROOT, scope) for scope in scopes}:
             raise RuntimeError('Consumer sources changed during qualification; rerun required')
         report=json.loads(args.report.read_text())
         report['consumer_sources_sha256'] = identities
         report['artifacts'] = [{'name': name, 'sha256': hashlib.sha256((ROOT/'.artifacts/native'/name).read_bytes()).hexdigest()} for name in ('confido-verifier', 'libconfido.so', 'libconfido.h')]
-        report['consumer_paths']=['Rust/native C ABI 2','Rust/mTLS HTTP v4','Python/native C ABI 2','Python/mTLS HTTP v4','compiled WASM/original Go EAR','JS/real Node mTLS service and mocked fetch failure boundary']
+        report['consumer_paths']=['Rust/native C ABI 3','Rust/mTLS HTTP v4','Python/native C ABI 3','Python/mTLS HTTP v4','compiled WASM/original Go EAR','JS/real Node mTLS service and mocked fetch failure boundary']
         report['live_hardware_tested']=False
         report['live_browser_deployment_tested']=False
         args.report.write_text(json.dumps(report,indent=2)+'\n')

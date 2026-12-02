@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "selection",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "context",
+        "model_id",
+        "material_sha256",
+        "model_sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "const": "snp-platform-challenge/1"
+        },
+        "model_id": {
+          "const": "snp-baseline/1"
+        },
+        "material_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "model_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "context",
+        "model_id",
+        "material_sha256",
+        "model_sha256",
+        "request_version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "const": "attested-snapshot/1"
+        },
+        "model_id": {
+          "const": "snapshot-baseline/1"
+        },
+        "material_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "model_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "request_version": {
+          "const": 4
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "context",
+        "model_id",
+        "material_sha256",
+        "model_sha256",
+        "request_version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "const": "attested-snapshot/2"
+        },
+        "model_id": {
+          "const": "snapshot-baseline/2"
+        },
+        "material_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "model_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "request_version": {
+          "const": 4
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "context",
+        "model_id",
+        "material_sha256",
+        "model_sha256",
+        "request_version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "const": "attested-snapshot/3"
+        },
+        "model_id": {
+          "const": "snapshot-baseline/3"
+        },
+        "material_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "model_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "request_version": {
+          "const": 4
+        }
+      }
+    }
+  ]
+}

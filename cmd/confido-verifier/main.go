@@ -95,7 +95,7 @@ func run() error {
 			<-shutdown
 			return nil
 		}
-		return fmt.Errorf("hosted service stopped")
+		return fmt.Errorf("verifier service stopped")
 	}
 	return nil
 }

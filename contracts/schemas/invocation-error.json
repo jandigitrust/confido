@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "invocation-error",
+  "type": "object",
+  "required": [
+    "kind"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "enum": [
+        "invalid_input",
+        "invalid_context",
+        "invalid_policy",
+        "invalid_configuration",
+        "invalid_material",
+        "unsupported_profile",
+        "unsupported_version",
+        "unsupported_provider",
+        "not_initialized",
+        "closed",
+        "capacity",
+        "deadline",
+        "cancelled",
+        "resource_limit",
+        "unauthorized",
+        "transport",
+        "internal"
+      ]
+    }
+  }
+}

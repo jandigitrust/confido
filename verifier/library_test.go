@@ -54,14 +54,15 @@ func TestInstalledLibrary(t *testing.T) {
 	script := `import ctypes as c,sys,json,base64,concurrent.futures,pathlib,itertools,time
 lib=c.CDLL(sys.argv[1]); ptr=c.c_void_p; size=c.c_size_t
 assert lib.confido_abi_version()==3
-assert lib.confido_v3_runtime_init()==0
 lib.confido_v3_engine_new.argtypes=[ptr,size,c.POINTER(c.c_uint64)];lib.confido_v3_engine_new.restype=c.c_uint32
 lib.confido_v3_engine_verify.argtypes=[c.c_uint64,c.c_uint64,c.c_uint32,ptr,size,c.POINTER(ptr),c.POINTER(size)]
 lib.confido_v3_engine_verify.restype=c.c_uint32
 lib.confido_v3_engine_selection.argtypes=[c.c_uint64,c.POINTER(ptr),c.POINTER(size)]
 lib.confido_v3_engine_close.argtypes=[c.c_uint64];lib.confido_v3_buffer_free.argtypes=[ptr]
 config=pathlib.Path('config.json').read_bytes();request=pathlib.Path('request.json').read_bytes()
-handle=c.c_uint64();assert lib.confido_v3_engine_new(config,len(config),c.byref(handle))==0 and handle.value
+handle=c.c_uint64();assert lib.confido_v3_engine_new(config,len(config),c.byref(handle))==9
+assert lib.confido_v3_runtime_init()==0
+assert lib.confido_v3_engine_new(config,len(config),c.byref(handle))==0 and handle.value
 ids=itertools.count(1)
 out=ptr();n=size();assert lib.confido_v3_engine_selection(handle,c.byref(out),c.byref(n))==0
 try: selection=json.loads(c.string_at(out,n.value))

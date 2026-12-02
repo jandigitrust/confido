@@ -1,0 +1,39 @@
+{
+  "schema_version": 4,
+  "context": "attested-snapshot/3",
+  "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "evidence": {
+    "profile": "azure-hcl-rsa-sha256-ima-replay-vcek/3",
+    "hcl": "AA==",
+    "certificates": "AA==",
+    "certificate_der": "AA==",
+    "quote_message": "AA==",
+    "quote_signature": "AA==",
+    "sha256_pcrs": [
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    ],
+    "ima": [
+      {
+        "name": "boot_aggregate",
+        "PCR": 10,
+        "template_hash": "0000000000000000000000000000000000000000",
+        "ima_template": "ima-ng",
+        "filedata_alg": "sha256",
+        "filedata_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "filename_hint": "boot_aggregate"
+      }
+    ]
+  },
+  "material_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+  "model_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e"
+}

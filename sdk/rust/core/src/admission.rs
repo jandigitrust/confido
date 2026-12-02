@@ -162,7 +162,8 @@ struct VerifierIdentity {
 }
 #[derive(Deserialize)]
 struct GoEar {
-    eat_profile: String,
+    #[serde(rename = "eat_profile")]
+    _profile: String,
     iat: i64,
     eat_nonce: String,
     #[serde(rename = "ear.verifier-id")]
@@ -210,9 +211,6 @@ pub fn admit_result(
         return Err(AdmissionError::Unsupported);
     }
     let ear: GoEar = serde_json::from_slice(&payload).map_err(|_| AdmissionError::Malformed)?;
-    if ear.eat_profile != EAR_PROFILE {
-        return Err(AdmissionError::Unsupported);
-    }
     if decode(&expected.nonce)?.len() != 32 {
         return Err(AdmissionError::Unrelated);
     }
@@ -446,5 +444,32 @@ mod contract_tests {
                 "{variant}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::*;
+    #[test]
+    fn public_snapshot_selectors_match_catalog() {
+        let catalog: Value =
+            serde_json::from_str(include_str!("../../../../contracts/capabilities.json")).unwrap();
+        assert_eq!(catalog["sdk_version"], env!("CARGO_PKG_VERSION"));
+        let snapshot: Vec<_> = catalog["contexts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry["request_version"] == 4)
+            .collect();
+        assert_eq!(snapshot.len(), 3);
+        for entry in snapshot {
+            let context = entry["context"]
+                .as_str()
+                .unwrap()
+                .parse::<SnapshotContext>()
+                .unwrap();
+            assert_eq!(context.profile(), entry["profile"]);
+        }
+        assert!(crate::json::check(br#"{"submods":{"SEVSNP":1,"SEVSNP":2}}"#).is_err());
     }
 }

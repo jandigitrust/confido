@@ -62,7 +62,7 @@ jobs:
         run: |
           python3 -m venv .venv
           . .venv/bin/activate
-          python -m pip install 'httpx==0.28.1'
+          python -m pip install 'httpx==0.28.1' 'maturin==1.15.0'
           cargo install wasm-bindgen-cli --version 0.2.100 --locked
           python scripts/check_snapshot.py --python python --report .artifacts/snapshot.json
           python -m unittest discover -s tests -v

@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "association",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "context",
+        "request_sha256",
+        "evidence_sha256",
+        "material_sha256",
+        "model_sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "const": "snp-platform-challenge/1"
+        },
+        "request_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "evidence_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "material_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "model_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "context",
+        "request_sha256",
+        "evidence_sha256",
+        "material_sha256",
+        "model_sha256",
+        "profile",
+        "coverage",
+        "assumptions"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "const": "attested-snapshot/1"
+        },
+        "request_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "evidence_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "material_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "model_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "profile": {
+          "const": "azure-hcl-rsa-sha256-enrolled-pcr10/1"
+        },
+        "coverage": {
+          "type": "string"
+        },
+        "assumptions": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "context",
+        "request_sha256",
+        "evidence_sha256",
+        "material_sha256",
+        "model_sha256",
+        "profile",
+        "coverage",
+        "assumptions"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "const": "attested-snapshot/2"
+        },
+        "request_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "evidence_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "material_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "model_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "profile": {
+          "const": "azure-hcl-rsa-sha256-boot-ima/2"
+        },
+        "coverage": {
+          "type": "string"
+        },
+        "assumptions": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "context",
+        "request_sha256",
+        "evidence_sha256",
+        "material_sha256",
+        "model_sha256",
+        "profile",
+        "coverage",
+        "assumptions"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "const": "attested-snapshot/3"
+        },
+        "request_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "evidence_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "material_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "model_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "profile": {
+          "const": "azure-hcl-rsa-sha256-ima-replay-vcek/3"
+        },
+        "coverage": {
+          "type": "string"
+        },
+        "assumptions": {
+          "type": "string"
+        }
+      }
+    }
+  ]
+}

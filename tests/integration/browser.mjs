@@ -41,6 +41,8 @@ const derived=sdk.snapshot_request_from_wire(expected.context,new Uint8Array(awa
 const retained=sdk.prepare_expectation(expected.context,derived,nonce,expected.material_sha256,expected.model_sha256,expected.not_before,expected.not_after);
 assert.throws(()=>sdk.prepare_expectation('attested-snapshot/1',derived,nonce,expected.material_sha256,expected.model_sha256,expected.not_before,expected.not_after));
 assert.throws(()=>sdk.snapshot_request_from_wire('unknown',new Uint8Array(),new Uint8Array(),nonce,expected.material_sha256,expected.model_sha256));
+await assert.rejects(()=>sdk.appraise_remote('https://verifier.example/v4/appraise',request,key,expected,
+ {fetch:async()=>new Response(JSON.stringify({kind:'capacity'}),{status:503})}),error=>error instanceof sdk.InvocationError && error.kind==='capacity');
 stage='real-mtls';
 const transport={fetch:async(url,init)=>new Promise((resolve,reject)=>{
  const req=https.request(url,{method:init.method,headers:init.headers,ca,cert:identity,key:identity,signal:init.signal},response=>{

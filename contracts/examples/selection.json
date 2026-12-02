@@ -1,0 +1,7 @@
+{
+  "context": "attested-snapshot/3",
+  "model_id": "snapshot-baseline/3",
+  "request_version": 4,
+  "material_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+  "model_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e"
+}

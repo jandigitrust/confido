@@ -1,0 +1,10 @@
+{
+  "context": "attested-snapshot/3",
+  "profile": "azure-hcl-rsa-sha256-ima-replay-vcek/3",
+  "request_sha256": "7bae385cab8deece4a8b0fbeef7c04132240fab1b6c5ac9fb520ff3b41bb69da",
+  "evidence_sha256": "4c589c7d1e53675d4ba0b1c74c55f830592b7eebfea9b6b195f0c714d85dadce",
+  "material_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+  "model_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e",
+  "coverage": "illustrative snapshot",
+  "assumptions": "independent operator admission"
+}

@@ -22,12 +22,11 @@ replace the licences, copyright notices, or attribution requirements of dependen
   test certificates and signatures; it is not hardware evidence or a trust pin.
 - The [Teraveri Evidence core](https://github.com/teraveri/evidence/blob/900d420b0928c4693e1143aa33a33ab670147e3c/core/src/formats.rs) retains attribution for adapted SNP/HCL layouts. Its repository carries the relevant upstream licence material.
 - Cargo lockfiles identify additional Rust dependencies. Confido has no TPM2-TSS or OpenSSL runtime dependency. Dependencies retain their authors' terms.
-- The optional `hosted/veraison` service links Veraison Services and its Go
+- The native `confido-verifier` service and `libconfido` link Veraison Services and its Go
   dependencies. Veraison Services is Apache-2.0; the pinned upstream checkout
-  retains its licence and copyright notices. `hosted/veraison/go.mod` and
+  retains its licence and copyright notices. `go.mod` and
   `go.sum` identify the separate Go graph. These dependencies are not included
-  in the portable SDKs. Distribution of hosted binaries requires its own
-  dependency licence/notice inventory and attribution packaging review.
+  in the portable SDKs. The release manifest records the linked module inventory and packages native dependency notices.
 
 ## Dependencies included in binary releases
 

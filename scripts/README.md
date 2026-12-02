@@ -2,7 +2,7 @@
 
 - `check_snapshot.py` builds and qualifies the native appraiser plus Rust,
   installed Python and compiled WASM consumers, with no hardware/deployment claim.
-- `check_snapshot_browser.mjs` exercises original Go EAR and explicit Node mTLS/
+- `tests/integration/browser.mjs` exercises original Go EAR and explicit Node mTLS/
   mocked fetch boundaries using compiled WASM; it is not live browser acceptance.
 - `check_verifier_dependencies.py` prevents evidence appraiser/I/O dependencies
   from entering the relying-party crate or browser result verifier.
@@ -12,6 +12,8 @@
 
 - `capture_genoa.py` captures a private challenged response from the isolated JAN listener.
 - `check_jan_ima.py WIRE -` reads the corresponding kernel binary IMA log from stdin and emits only comparison metadata.
-- `check_snapshot_python.py` exercises the installed SDK with the Go interoperability harness.
+- `tests/integration/python_sdk.py` exercises the installed SDK with the Go interoperability harness.
+
+`release_manifest.py` binds built packages and the resolved native dependency graph to the catalog and source fingerprints.
 
 [Build and qualification](../BUILDING.md)

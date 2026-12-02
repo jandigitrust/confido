@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 import httpx
-from confido_client import (NativeEngine, admit_result, appraise_remote, collect_snapshot,
+from confido_client import (InvocationError, NativeEngine, admit_result, appraise_remote, collect_snapshot,
                             prepare_expectation, snapshot_request_from_wire, snapshot_profile)
 
 
@@ -65,6 +65,18 @@ def main(library, endpoint):
     tls.load_cert_chain("identity")
     with NativeEngine(library, read("configuration")) as engine, httpx.Client(verify=tls) as client:
         assert status(engine.appraise(request, key, retained)) == "affirming"
+        wrong = json.loads(request)
+        wrong["model_sha256"] = "f"*64
+        wrong_request = json.dumps(wrong).encode()
+        attempt = prepare_expectation(selected, wrong_request, nonce, selection[1], wrong["model_sha256"], *window)
+        for invoke in (lambda: engine.appraise(wrong_request, key, attempt),
+                       lambda: appraise_remote(client, endpoint, wrong_request, key, attempt)):
+            try:
+                invoke()
+            except InvocationError as error:
+                assert error.kind == "invalid_policy"
+            else:
+                raise AssertionError("selection mismatch accepted")
         collected = collect_snapshot(selected, client, endpoint.replace("/v4/appraise", "/tee-report"),
                                      table, *selection)
         attempt = prepare_expectation(selected, collected, *selection, *window)

@@ -1,6 +1,6 @@
 # Standalone SNP challenge (request v3)
 
-Go, C ABI 2 and the mTLS service expose this explicitly selected platform context. The snapshot SDKs use the [request-v4 contract](../architecture.md).
+Go, C ABI 3 and the mTLS service expose this explicitly selected platform context. The snapshot SDKs use the [request-v4 contract](../architecture.md).
 
 Operator admission JSON (schema 1):
 
@@ -49,25 +49,7 @@ requires TLS 1.3 client certificates. Responses use `Cache-Control: no-store`.
 Cancellation/deadlines reject late results but cannot preempt an executing
 cryptographic primitive or SQL call. Embedders own concurrency/CPU budgets.
 
-The generated `libconfido.h` defines C ABI 2:
-
-- `confido_abi_version()` returns 2; call `confido_v2_runtime_init()` once before
-  engines to configure safe upstream logging (zero success).
-- `confido_v2_engine_new(input, length)` takes JSON containing `key` (Ed25519 private
-  JWK object) and `admission` (schema-1 object). It returns a nonzero handle or zero.
-- `confido_v2_engine_selection(handle, &out, &length)` returns JSON metadata.
-- `confido_v2_engine_verify(handle, input, length, &out, &length)` takes request-v3.
-  Return 0 means original signed EAR; 1 means JSON failure; 6 means outer input
-  size limit; 7 means invalid argument/handle or unrecoverable invocation setup.
-- `confido_v2_buffer_free(out)` frees each output once, including failure JSON;
-  null is accepted. Inputs remain caller-owned until return; output slots must
-  be writable. Calls initialize outputs to null/zero before validation.
-- `confido_v2_engine_close(handle)` removes the handle and drains active calls;
-  repeated close is harmless. A call racing close either completes or gets 7.
-
-The C API is synchronous, allows concurrent calls, and has no cancellation.
-Valid foreign memory spans are the host's responsibility. Its Go runtime remains
-loaded for process lifetime; unloading a Go shared library is unsupported.
+The [invocation contract](invocation.md) defines generation 3 of the C ABI, handle and buffer lifetime, cancellation and the shared execution budget.
 
 ## Guarantees and gaps
 
