@@ -16,6 +16,14 @@ class BrowserServiceBoundary(unittest.TestCase):
             self.assertEqual(manifest['optional_host_permissions'],['https://verifier.example/*'])
             self.assertNotIn('host_permissions',manifest)
 
+    def test_default_package_requires_runtime_origin_permission(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            write_browser_manifest(root,'chromium',approved_origins(None))
+            manifest=json.loads((root/'manifest.json').read_text())
+            self.assertEqual(manifest['optional_host_permissions'],['https://*/*'])
+            self.assertNotIn('host_permissions',manifest)
+
     def test_no_peer_selected_authority_or_credential_url(self):
         with tempfile.TemporaryDirectory() as directory:
             config=Path(directory)/'origins.json'

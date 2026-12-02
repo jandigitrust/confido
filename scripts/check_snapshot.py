@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def run(args, **kwargs):
-    subprocess.run(args, cwd=ROOT, check=True, **kwargs)
+    # Tool commands are static lists assembled by this local qualification script.
+    # The optional wasm-bindgen executable is an explicit developer CLI choice.
+    subprocess.run(args, cwd=ROOT, check=True, shell=False, **kwargs)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
 
 
 def main():
@@ -36,6 +38,7 @@ def main():
         command = 'test' if package in ['verifier', 'client'] else 'build'
         run(['cargo', command, '--locked', '--manifest-path', package+'/Cargo.toml'], env=env)
     run([python, 'scripts/check_verifier_dependencies.py'])
+    run(["node", "scripts/check_extension_runtime.mjs"])
     run([python, 'hosted/veraison/build.py'])
     output = ROOT/'.artifacts/snapshot-consumers'
     output.mkdir(parents=True, exist_ok=True)

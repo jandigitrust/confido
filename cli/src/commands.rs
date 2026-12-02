@@ -15,14 +15,14 @@ fn read(path: &str) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
-fn http_client(ca: &str, identity: &str) -> Result<reqwest::Client> {
+fn http_client(ca: &str, identity: &str) -> Result<confido_client::HttpsClient> {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    Ok(reqwest::Client::builder()
-        .add_root_certificate(reqwest::Certificate::from_pem(&read(ca)?)?)
-        .identity(reqwest::Identity::from_pem(&read(identity)?)?)
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(30))
-        .build()?)
+    confido_client::HttpsClient::new(
+        reqwest::Client::builder()
+            .add_root_certificate(reqwest::Certificate::from_pem(&read(ca)?)?)
+            .identity(reqwest::Identity::from_pem(&read(identity)?)?),
+        std::time::Duration::from_secs(30),
+    )
 }
 pub async fn run_cli(args: &[String]) -> Result<i32> {
     let command = args.get(1).map(String::as_str).unwrap_or("");

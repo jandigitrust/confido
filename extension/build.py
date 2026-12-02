@@ -109,6 +109,7 @@ def write_browser_manifest(output, browser, origins):
         "action": {"default_title": "Verify evidence"},
         "optional_host_permissions": [
             *(origin + "/*" for origin in origins),
+            *(["https://*/*"] if not origins else []),
         ],
         "content_security_policy": {
             "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"

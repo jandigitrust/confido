@@ -180,7 +180,7 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 		st.Fini()
 		return nil, internal()
 	}
- return &Engine{diagnostics: diagnostics, signer: signer, material: st, policies: pm, materialSHA256: digest(cfg.CoRIM), modelSHA256: digest([]byte(rules)), context: selectedContext, modelID: cfg.Model.ID, requestVersion: selectedVersion}, nil
+	return &Engine{diagnostics: diagnostics, signer: signer, material: st, policies: pm, materialSHA256: digest(cfg.CoRIM), modelSHA256: digest([]byte(rules)), context: selectedContext, modelID: cfg.Model.ID, requestVersion: selectedVersion}, nil
 }
 
 // Close drains current invocations and releases the independently owned store.

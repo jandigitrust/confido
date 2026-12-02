@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -105,6 +106,8 @@ func TestSnapshotRustAdmission(t *testing.T) {
 	if _, err = call(); err == nil {
 		t.Fatal("Rust admitted unrelated EAR")
 	}
+	expected["material_sha256"] = negative.materialSHA256
+	os.WriteFile(filepath.Join(dir, "expectation"), encode(expected), 0600)
 	token[len(token)-10] ^= 1
 	os.WriteFile(filepath.Join(dir, "token"), token, 0600)
 	if _, err = call(); err == nil {
@@ -157,7 +160,13 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var redirects atomic.Int32
 	mux := http.NewServeMux()
+	mux.HandleFunc("/redirect", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "/redirect-target")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	})
+	mux.HandleFunc("/redirect-target", func(w http.ResponseWriter, r *http.Request) { redirects.Add(1); w.WriteHeader(http.StatusBadRequest) })
 	mux.Handle("/v4/", handler)
 	mux.HandleFunc("/tee-report", func(w http.ResponseWriter, r *http.Request) {
 		var challenge struct {
@@ -188,6 +197,19 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 		if os.WriteFile(filepath.Join(dir, name), data, 0600) != nil {
 			t.Fatal("fixture install")
 		}
+	}
+	for _, args := range [][]string{
+		{"collect", server.URL + "/redirect", "nonce", "table", engine.materialSHA256, engine.modelSHA256, "ca", "identity"},
+		{"appraise-remote", server.URL + "/redirect", "request", "key", "expectation", "ca", "identity"},
+	} {
+		cmd := exec.CommandContext(t.Context(), cli, args...)
+		cmd.Dir = dir
+		if cmd.Run() == nil {
+			t.Fatal("Rust accepted a redirect")
+		}
+	}
+	if redirects.Load() != 0 {
+		t.Fatal("Rust resent input to a redirect target")
 	}
 	collect := exec.CommandContext(t.Context(), cli, "collect", server.URL+"/tee-report", "nonce", "table", engine.materialSHA256, engine.modelSHA256, "ca", "identity")
 	collect.Dir = dir
@@ -226,12 +248,19 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 		}
 	}
 	if python := os.Getenv("CONFIDO_SNAPSHOT_PYTHON"); python != "" {
-		script := `import json,pathlib,sys,ssl,httpx
+		script := `import json,pathlib,sys,ssl,httpx,gc,weakref,ctypes
 from confido_client import NativeEngine,appraise_remote,snapshot_request_from_wire,prepare_expectation
 request=pathlib.Path('request').read_bytes();key=pathlib.Path('key').read_bytes();expect=json.loads(pathlib.Path('expectation').read_bytes())
 nonce=pathlib.Path('nonce').read_bytes()
 request=snapshot_request_from_wire(pathlib.Path('wire').read_bytes(),pathlib.Path('table').read_bytes(),nonce,expect['material_sha256'],expect['model_sha256'])
 expect=prepare_expectation(request,nonce,expect['material_sha256'],expect['model_sha256'],expect['not_before'],expect['not_after'])
+abandoned=NativeEngine(sys.argv[1],pathlib.Path('configuration').read_bytes())
+lib=abandoned._lib;handle=abandoned._handle;reference=weakref.ref(abandoned)
+del abandoned;gc.collect();assert reference() is None
+lib.confido_v2_engine_selection.argtypes=[ctypes.c_uint64,ctypes.POINTER(ctypes.c_void_p),ctypes.POINTER(ctypes.c_size_t)]
+out=ctypes.c_void_p();size=ctypes.c_size_t()
+assert lib.confido_v2_engine_selection(handle,ctypes.byref(out),ctypes.byref(size))==7
+assert not out.value and size.value==0
 with NativeEngine(sys.argv[1],pathlib.Path('configuration').read_bytes()) as engine:
  result=engine.appraise(request,key,expect)
  assert result['claims']['submods']['SEVSNP']['ear.status']=='affirming'

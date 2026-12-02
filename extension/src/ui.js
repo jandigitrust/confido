@@ -7,8 +7,10 @@ document.querySelector('#appraise').onsubmit=async event=>{
  try{
   const read=async id=>{const file=document.querySelector('#'+id).files[0];if(!file||file.size>16*1024*1024)throw Error('File missing or exceeds size limit');return new Uint8Array(await file.arrayBuffer());};
   const endpoint=document.querySelector('#endpoint').value;
-  await chrome.permissions.request({origins:[new URL(endpoint).origin+'/*']});
+  const url=new URL(endpoint);
+  if(url.protocol!=='https:' || url.username || url.password || url.hash)throw Error('Explicit HTTPS endpoint required');
+  if(!await chrome.permissions.request({origins:[url.origin+'/*']}))throw Error('Verifier origin permission denied');
   const expectation=JSON.parse(new TextDecoder().decode(await read('expectation')));
   worker.postMessage({id,operation:'appraise',input:{endpoint,request:await read('request'),key:await read('key'),expectation}});
- }catch(error){output.textContent=String(error);}
+ }catch(error){if(id===attempt)output.textContent=String(error);}
 };

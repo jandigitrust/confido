@@ -5,10 +5,24 @@ use std::{error::Error, ffi::c_void, path::Path};
 pub type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 pub use confido;
 
-/// The caller owns TLS configuration, redirects, credentials and the attempt
-/// deadline of this reqwest client. No fallback backend is selected on error.
+/// Caller-configured TLS with mandatory HTTPS, no redirects and a bounded timeout.
+pub struct HttpsClient(reqwest::Client);
+impl HttpsClient {
+    pub fn new(builder: reqwest::ClientBuilder, timeout: std::time::Duration) -> Result<Self> {
+        if timeout.is_zero() || timeout > std::time::Duration::from_secs(120) {
+            return Err("invalid HTTPS timeout".into());
+        }
+        Ok(Self(
+            builder
+                .https_only(true)
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(timeout)
+                .build()?,
+        ))
+    }
+}
 pub async fn appraise_remote(
-    client: &reqwest::Client,
+    client: &HttpsClient,
     endpoint: &str,
     request: &[u8],
     key: &[u8],
@@ -19,6 +33,7 @@ pub async fn appraise_remote(
         return Err("request size limit".into());
     }
     let mut response = client
+        .0
         .post(endpoint)
         .header("Content-Type", "application/json")
         .body(request.to_vec())
@@ -127,7 +142,7 @@ pub fn build_info() -> serde_json::Value {
 /// Collect from an explicitly selected producer, using caller-owned TLS/deadline
 /// configuration. The returned wire container is untrusted until native appraisal.
 pub async fn collect_snapshot(
-    client: &reqwest::Client,
+    client: &HttpsClient,
     endpoint: &str,
     nonce: &[u8],
     certificate_table: &[u8],
@@ -140,6 +155,7 @@ pub async fn collect_snapshot(
     }
     let body = serde_json::to_vec(&serde_json::json!({"nonce":base64::encode(nonce)}))?;
     let mut response = client
+        .0
         .post(endpoint)
         .header("Content-Type", "application/json")
         .body(body)

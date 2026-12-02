@@ -4,6 +4,7 @@ Legacy verify, PreparedVerifier, appraise(origin, policy) and peer-authenticated
 sessions are retired. This API grants no connection or traffic authorization.
 """
 import ctypes
+import weakref
 import json
 import time
 from urllib.parse import urlsplit
@@ -43,6 +44,7 @@ class NativeEngine:
         self._handle = lib.confido_v2_engine_new(configuration, len(configuration))
         if not self._handle:
             raise ValueError("native admission failed")
+        self._finalizer = weakref.finalize(self, lib.confido_v2_engine_close, self._handle)
 
     def appraise(self, request, verifier_key, expectation):
         if len(request) > MAX_BYTES:
@@ -58,7 +60,7 @@ class NativeEngine:
         return admit_result(token, verifier_key, expectation)
 
     def close(self):
-        self._lib.confido_v2_engine_close(self._handle)
+        self._finalizer()
         self._handle = 0
 
     def __enter__(self):
