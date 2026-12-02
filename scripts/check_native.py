@@ -19,7 +19,7 @@ def source_digest(scope):
                                     "cmd/*/*.go", "contracts/*.go", "contracts/*.json") for p in ROOT.glob(pattern)
                   if not p.name.endswith("_test.go")]
     else:
-        paths = [*ROOT.glob("verifier/*_test.go"), *ROOT.glob("contracts/*_test.go"), *ROOT.glob("contracts/schemas/*.json"),
+        paths = [*ROOT.glob("verifier/*_test.go"), *ROOT.glob("cmd/**/*_test.go"), *ROOT.glob("contracts/*_test.go"), *ROOT.glob("contracts/schemas/*.json"),
                  *ROOT.glob("contracts/examples/*.json"), *ROOT.glob("tests/**/*.py"), *ROOT.glob("tests/integration/*.mjs"),
                  *ROOT.glob("scripts/*.py"), *ROOT.glob("sdk/python/tests/*.py"), *ROOT.glob(".github/workflows/*.yml")]
     digest = hashlib.sha256()

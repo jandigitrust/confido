@@ -1,4 +1,5 @@
 """Snapshot collection, native/service appraisal and independent EAR admission."""
+import asyncio
 import base64
 import hashlib
 import ctypes
@@ -51,7 +52,7 @@ def _runtime(path):
 
 class NativeEngine:
     """In-process Go C ABI 3. Library remains loaded for the process lifetime."""
-    _attempts = itertools.count(1)
+    _attempts = itertools.count(1 << 63)
 
     def __init__(self, library_path, configuration):
         self._handle = 0
@@ -80,8 +81,13 @@ class NativeEngine:
         _status(self._lib.confido_v3_engine_cancel(self._handle, attempt_id))
 
     def appraise(self, request, verifier_key, expectation, *, attempt_id=None, budget_ms=30000):
-        attempt_id = next(self._attempts) if attempt_id is None else attempt_id
-        if not 0 < attempt_id < 2**64 or not 0 < budget_ms <= 120000:
+        if attempt_id is None:
+            attempt_id = next(self._attempts)
+            if attempt_id >= 2**64:
+                raise InvocationError("resource_limit")
+        elif not isinstance(attempt_id, int) or not 0 < attempt_id < 2**63:
+            raise InvocationError("invalid_input")
+        if not isinstance(budget_ms, int) or not 0 < budget_ms <= 120000:
             raise InvocationError("invalid_input")
         _request_identity(request, expectation)
         out, length = ctypes.c_void_p(), ctypes.c_size_t()
@@ -106,43 +112,48 @@ class NativeEngine:
         self.close()
 
 
-def appraise_remote(client, endpoint, request, verifier_key, expectation, *, budget_ms=30000):
-    """Use a caller-owned httpx client (including mTLS and deadline configuration)."""
+async def appraise_remote(client, endpoint, request, verifier_key, expectation, *, budget_ms=30000):
+    """Use a caller-owned httpx.AsyncClient on asyncio, retaining its TLS policy."""
     _endpoint(endpoint)
     _request_identity(request, expectation)
-    token = _post(client, endpoint, budget_ms, content=request, headers={"Content-Type": "application/json"})
+    token = await _post(client, endpoint, budget_ms, content=request, headers={"Content-Type": "application/json"})
     return admit_result(token, verifier_key, expectation)
 
-def _post(client, endpoint, budget_ms, **kwargs):
+async def _post(client, endpoint, budget_ms, **kwargs):
     import httpx
     if not isinstance(budget_ms, int) or not 0 < budget_ms <= 120000:
         raise InvocationError("invalid_input")
+    if not isinstance(client, httpx.AsyncClient):
+        raise InvocationError("invalid_configuration")
     seconds = budget_ms / 1000
     end = time.monotonic() + seconds
     limits = {name: min(value, seconds) if value is not None else seconds
               for name, value in client.timeout.as_dict().items()}
     timeout = httpx.Timeout(**limits)
     try:
-        with client.stream("POST", endpoint, follow_redirects=False, timeout=timeout, **kwargs) as response:
-            success = response.is_success
-            limit = MAX_BYTES if success else 4096
-            body = bytearray()
-            for chunk in response.iter_bytes():
+        # asyncio cancels the pending HTTPX operation, including connect, write,
+        # response headers and body reads, without closing the caller's client.
+        async with asyncio.timeout(seconds):
+            async with client.stream("POST", endpoint, follow_redirects=False, timeout=timeout, **kwargs) as response:
+                success = response.is_success
+                limit = MAX_BYTES if success else 4096
+                body = bytearray()
+                async for chunk in response.aiter_bytes():
+                    if time.monotonic() >= end:
+                        raise InvocationError("deadline")
+                    if len(chunk) > limit - len(body):
+                        raise InvocationError("resource_limit")
+                    body.extend(chunk)
                 if time.monotonic() >= end:
                     raise InvocationError("deadline")
-                if len(chunk) > limit - len(body):
-                    raise InvocationError("resource_limit")
-                body.extend(chunk)
-            if time.monotonic() >= end:
-                raise InvocationError("deadline")
-            if not success:
-                try:
-                    kind = json.loads(body)["kind"]
-                except (ValueError, KeyError, TypeError):
-                    kind = "transport"
-                raise InvocationError(kind if kind in ERROR_KINDS else "transport")
-            return bytes(body)
-    except httpx.TimeoutException:
+                if not success:
+                    try:
+                        kind = json.loads(body)["kind"]
+                    except (ValueError, KeyError, TypeError):
+                        kind = "transport"
+                    raise InvocationError(kind if kind in ERROR_KINDS else "transport")
+                return bytes(body)
+    except (TimeoutError, httpx.TimeoutException):
         raise InvocationError("deadline") from None
     except httpx.HTTPError:
         raise InvocationError("transport") from None
@@ -168,12 +179,12 @@ def build_info():
     return json.loads(_info())
 
 
-def collect_snapshot(context, client, endpoint, certificate_table, nonce, material_sha256, model_sha256, *, budget_ms=30000):
+async def collect_snapshot(context, client, endpoint, certificate_table, nonce, material_sha256, model_sha256, *, budget_ms=30000):
     """Collect wire-v1 evidence using the caller's challenge and HTTPS client."""
     snapshot_profile(context)
     _endpoint(endpoint)
     if len(nonce) != 32:
         raise InvocationError("invalid_context")
-    wire = _post(client, endpoint, budget_ms, json={"nonce": base64.b64encode(nonce).decode("ascii")})
+    wire = await _post(client, endpoint, budget_ms, json={"nonce": base64.b64encode(nonce).decode("ascii")})
     return snapshot_request_from_wire(context, bytes(wire), certificate_table, nonce,
                                       material_sha256, model_sha256)

@@ -174,14 +174,15 @@ impl NativeEngine {
         key: &[u8],
         expected: &Expectation,
     ) -> Result<AdmittedEar> {
-        static IDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        self.appraise_attempt(
-            IDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-            30000,
-            request,
-            key,
-            expected,
-        )
+        static IDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1 << 63);
+        let id = IDS
+            .fetch_update(
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+                |v| v.checked_add(1),
+            )
+            .map_err(|_| InvocationError("resource_limit"))?;
+        self.invoke_attempt(id, 30000, request, key, expected)
     }
     pub fn cancel(&self, attempt: u64) -> Result<()> {
         unsafe {
@@ -191,6 +192,19 @@ impl NativeEngine {
         }
     }
     pub fn appraise_attempt(
+        &self,
+        attempt: u64,
+        budget_ms: u32,
+        request: &[u8],
+        key: &[u8],
+        expected: &Expectation,
+    ) -> Result<AdmittedEar> {
+        if attempt == 0 || attempt >= 1 << 63 {
+            return Err(InvocationError("invalid_input").into());
+        }
+        self.invoke_attempt(attempt, budget_ms, request, key, expected)
+    }
+    fn invoke_attempt(
         &self,
         attempt: u64,
         budget_ms: u32,

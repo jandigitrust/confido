@@ -82,6 +82,8 @@ assert all(status==0 for status,_ in results)
 assert [tier(raw) for _,raw in results]==['affirming','contraindicated','affirming','contraindicated']
 pathlib.Path('positive.jwt').write_bytes(results[0][1]);pathlib.Path('negative.jwt').write_bytes(results[1][1])
 status,error=call(b'{}');assert status==7 and not error
+assert call(b'null')==(1,b'')
+assert call(request,attempt=1)==(1,b'')
 assert call(request,0)[0]==1
 lib.confido_v3_engine_cancel.argtypes=[c.c_uint64,c.c_uint64]
 with concurrent.futures.ThreadPoolExecutor() as pool:

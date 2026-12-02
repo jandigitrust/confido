@@ -74,15 +74,15 @@ replacements in the embedding application's go.mod. For a Confido checkout at
 /path/to/confido, run from that application's module directory.
 
 ```sh
-python3 /path/to/confido/hosted/veraison/prepare.py
-go mod edit -replace github.com/jandigitrust/confido/hosted/veraison=/path/to/confido/hosted/veraison
-go mod edit -replace github.com/veraison/services=/path/to/confido/hosted/veraison/.deps/services
+python3 /path/to/confido/scripts/prepare_veraison.py
+go mod edit -replace github.com/jandigitrust/confido=/path/to/confido
+go mod edit -replace github.com/veraison/services=/path/to/confido/.deps/embedded-services
 go mod tidy
 go build ./...
 ```
 
-The application must call QuietUpstreamLogging before creating engines. New
-rejects construction until that initialization succeeds. NewWithLogger accepts
+The application must call verifier.InitializeRuntime() before creating engines. New
+rejects construction until initialization completes. NewWithOptions accepts
 an application-owned slog logger and emits fixed invocation categories. The
 service configures this logger by default. Signal handling stops admissions
 and drains active HTTP requests before releasing their engine.

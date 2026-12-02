@@ -7,8 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
- "strings"
+	"time"
 
 	"github.com/lestrrat-go/jwx/v3/jwa"
 	"github.com/lestrrat-go/jwx/v3/jwk"
@@ -30,7 +31,7 @@ func TestLateCancellationAndSafeDiagnostics(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	signer := &cancellationSigner{IEarSigner: testSigner(t)}
-	e, err := NewWithLogger(signer, configFixture(t, 0), logger)
+	e, err := NewWithOptions(signer, configFixture(t, 0), Options{Concurrency: DefaultConcurrency, Timeout: 30 * time.Second, Diagnostics: logger})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +43,7 @@ func TestLateCancellationAndSafeDiagnostics(t *testing.T) {
 	if err == nil || len(raw) != 0 {
 		t.Fatal("late cancellation returned a completed EAR")
 	}
-	if !bytes.Contains(logs.Bytes(), []byte(`"kind":"internal"`)) {
+	if !bytes.Contains(logs.Bytes(), []byte(`"kind":"cancelled"`)) {
 		t.Fatal("missing safe operational category")
 	}
 	if bytes.Contains(logs.Bytes(), []byte("evidence")) || bytes.Contains(logs.Bytes(), []byte("eyJ")) {
@@ -61,14 +62,17 @@ func TestDownstreamGoConsumer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	module=filepath.Dir(module)
-    query:=exec.CommandContext(t.Context(),"go","list","-m","-f","{{.Dir}}","github.com/veraison/services")
-    query.Dir=module
-    located,err:=query.Output();if err!=nil{t.Fatal("resolved Services source")}
-    source:=strings.TrimSpace(string(located))
+	module = filepath.Dir(module)
+	query := exec.CommandContext(t.Context(), "go", "list", "-m", "-f", "{{.Dir}}", "github.com/veraison/services")
+	query.Dir = module
+	located, err := query.Output()
+	if err != nil {
+		t.Fatal("resolved Services source")
+	}
+	source := strings.TrimSpace(string(located))
 	directory := t.TempDir()
 	mod := "module consumer\n\ngo 1.26.11\n\nrequire github.com/jandigitrust/confido v0.0.0\n\nreplace github.com/jandigitrust/confido => " + filepath.ToSlash(module) + "\nreplace github.com/veraison/services => " + filepath.ToSlash(source) + "\n"
-	if os.WriteFile(filepath.Join(directory, "go.mod"), []byte(mod), 0600) != nil || os.WriteFile(filepath.Join(directory, "main.go"), []byte("package main\nimport v \"github.com/jandigitrust/confido/verifier\"\nfunc main(){_ = v.QuietUpstreamLogging(); _,_ = v.New(nil,nil)}\n"), 0600) != nil {
+	if os.WriteFile(filepath.Join(directory, "go.mod"), []byte(mod), 0600) != nil || os.WriteFile(filepath.Join(directory, "main.go"), []byte("package main\nimport v \"github.com/jandigitrust/confido/verifier\"\nfunc main(){v.InitializeRuntime(); _,_ = v.New(nil,nil)}\n"), 0600) != nil {
 		t.Fatal("consumer files")
 	}
 	cmd := exec.CommandContext(t.Context(), "go", "build", "-mod=mod", ".")

@@ -13,7 +13,7 @@ func TestUniqueContractMembers(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"children"`
 	}
-	for _, raw := range []string{`{"Schema_version":1}`, `{"schema_version":1,"schema_version":2}`, `{"children":[{"id":"a","id":"b"}]}`} {
+	for _, raw := range []string{`null`, `{"children":[null]}`, `{"Schema_version":1}`, `{"schema_version":1,"schema_version":2}`, `{"children":[{"id":"a","id":"b"}]}`} {
 		if Decode([]byte(raw), &envelope) == nil {
 			t.Fatal("ambiguous member admitted")
 		}

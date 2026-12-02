@@ -390,7 +390,8 @@
     "max_concurrency": 256,
     "default_budget_ms": 30000,
     "max_budget_ms": 120000,
-    "queue_length": 0
+    "queue_length": 0,
+    "max_attempt_id_ranges": 4096
   },
   "deployment": {
     "selection": "one immutable engine per deployment",

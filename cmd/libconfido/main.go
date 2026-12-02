@@ -47,6 +47,7 @@ type instance struct {
 	engine    *verifier.Engine
 	attemptMu sync.Mutex
 	attempts  map[uint64]context.CancelFunc
+	used      []attemptRange
 	closed    bool
 }
 
@@ -169,18 +170,11 @@ func confido_v3_engine_verify(handle, attempt C.uint64_t, budgetMS C.uint32_t, p
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(budgetMS)*time.Millisecond)
 	defer cancel()
-	entry.attemptMu.Lock()
-	if _, duplicate := entry.attempts[uint64(attempt)]; duplicate {
-		entry.attemptMu.Unlock()
-		return code(contracts.Fail("invalid_input"))
+	if err := entry.startAttempt(uint64(attempt), cancel); err != nil {
+		return code(err)
 	}
-	if len(entry.attempts) >= verifier.DefaultConcurrency {
-		entry.attemptMu.Unlock()
-		return code(contracts.Fail("capacity"))
-	}
-	entry.attempts[uint64(attempt)] = cancel
-	entry.attemptMu.Unlock()
-	defer func() { entry.attemptMu.Lock(); delete(entry.attempts, uint64(attempt)); entry.attemptMu.Unlock() }()
+	defer entry.retireAttempt(uint64(attempt))
+
 	raw, ok := input(ptr, size)
 	if !ok {
 		return code(contracts.Fail("invalid_input"))
@@ -189,7 +183,12 @@ func confido_v3_engine_verify(handle, attempt C.uint64_t, budgetMS C.uint32_t, p
 	if err != nil {
 		return code(err)
 	}
-	reply(out, n, result)
+	if err := entry.completeAttempt(ctx, uint64(attempt), func() { reply(out, n, result) }); err != nil {
+		C.free(unsafe.Pointer(*out))
+		*out = nil
+		*n = 0
+		return code(err)
+	}
 	return 0
 }
 
@@ -200,28 +199,16 @@ func confido_v3_engine_cancel(handle, attempt C.uint64_t) C.uint32_t {
 		return code(contracts.Fail("closed"))
 	}
 	entry := value.(*instance)
-	entry.attemptMu.Lock()
-	defer entry.attemptMu.Unlock()
-	cancel, ok := entry.attempts[uint64(attempt)]
-	if !ok {
-		return code(contracts.Fail("invalid_input"))
+	if err := entry.cancelAttempt(uint64(attempt)); err != nil {
+		return code(err)
 	}
-	cancel()
 	return 0
 }
 
 //export confido_v3_engine_close
 func confido_v3_engine_close(handle C.uint64_t) {
 	defer func() { _ = recover() }()
-	value, ok := instances.LoadAndDelete(uint64(handle))
-	if !ok {
-		return
-	}
-	entry := value.(*instance)
-	entry.mu.Lock()
-	defer entry.mu.Unlock()
-	entry.closed = true
-	entry.engine.Close()
+	closeInstance(uint64(handle))
 }
 
 //export confido_v3_buffer_free

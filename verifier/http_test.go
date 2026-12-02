@@ -71,6 +71,7 @@ func TestHTTPContract(t *testing.T) {
 		{"POST", "/v1/configuration/validate", "application/json", []byte("{}"), 410},
 		{"GET", "/v3/appraise", "application/json", nil, 405},
 		{"POST", "/v3/appraise", "text/plain", nil, 415},
+		{"POST", "/v3/appraise", "application/json", []byte("null"), 400},
 		{"POST", "/v3/appraise", "application/json", []byte("PRIVATE_INVALID_INPUT"), 400},
 		{"POST", "/v3/appraise", "application/json", bytes.Repeat([]byte{' '}, MaxBundle+1), 413},
 	} {
@@ -84,6 +85,9 @@ func TestHTTPContract(t *testing.T) {
 		response.Body.Close()
 		if err != nil || response.StatusCode != tc.status || response.Header.Get("Cache-Control") != "no-store" {
 			t.Fatal("HTTP contract", tc.path, response.StatusCode)
+		}
+		if bytes.Equal(tc.body, []byte("null")) && !bytes.Contains(body, []byte(`"kind":"invalid_input"`)) {
+			t.Fatal("null classification")
 		}
 		if tc.status != 200 && bytes.Contains(body, []byte("PRIVATE")) {
 			t.Fatal("unsafe error")

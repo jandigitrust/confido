@@ -24,15 +24,15 @@ For in-process appraisal use `confido-cli appraise-native libconfido.so configur
 The resulting projection includes the original signed EAR. Inspect its native submodule status
 and trustworthiness vector before application use. An applicable negative is a completed appraisal.
 
-In Python, use a caller-owned httpx client configured for the target CA and client identity.
+In Python, use a caller-owned httpx.AsyncClient on asyncio configured for the target CA and client identity.
 
 ```python
 from confido_client import appraise_remote, collect_snapshot, prepare_expectation
 
 context = "attested-snapshot/2"
-request = collect_snapshot(context, client, producer_url, table, nonce, material, model)
+request = await collect_snapshot(context, client, producer_url, table, nonce, material, model)
 attempt = prepare_expectation(context, request, nonce, material, model, start, end)
-result = appraise_remote(client, verifier_url, request, verifier_key, attempt)
+result = await appraise_remote(client, verifier_url, request, verifier_key, attempt)
 ```
 
 Rust uses `SnapshotContext` with `collect_snapshot` or `snapshot_request_from_wire`,
@@ -51,3 +51,5 @@ For caller-owned Rust TLS settings, pass the configured `reqwest::ClientBuilder`
 expose relative budgets. Another caller thread can invoke `cancel(id)` while
 that attempt is active. The [invocation contract](invocation.md) describes error
 categories, execution limits and verifier-key rotation.
+
+Python network calls must be awaited within the same asyncio event loop as the caller-owned AsyncClient. For a synchronous application, put the client and calls in one async main and run it with asyncio.run(main()). The in-process NativeEngine and result admission remain synchronous.

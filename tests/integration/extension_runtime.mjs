@@ -15,7 +15,7 @@ const worker=vm.createContext({self,ORIGINS,URL,crypto:webcrypto,AbortController
  init:async()=>{},build_info:()=>info,admit_result:()=>({}),
  appraise_remote:async()=>{sent++;return {};},
  fetch:async()=>{if(transient){transient=false;throw Error('temporary asset fetch failure');}return {json:async()=>manifest};}});
-const source=(await readFile(new URL('../extension/src/worker.js',import.meta.url),'utf8'))
+const source=(await readFile(new URL('../../extension/src/worker.js',import.meta.url),'utf8'))
  .replace(/^import .*;\n/gm,'').replaceAll('import.meta.url',JSON.stringify('https://extension.invalid/worker.js'));
 vm.runInContext(source,worker);
 await self.onmessage({data:{id:1,operation:'metadata'}});
@@ -46,7 +46,7 @@ class Worker {
 const ui=vm.createContext({Worker,URL,TextDecoder,Uint8Array,MessageChannel,
  document:{querySelector:selector=>selector==='#result'?output:selector==='#appraise'?form:selector==='#endpoint'?endpoint:selector==='#context'?{value:'attested-snapshot/2'}:{files:[file]}},
  chrome:{permissions:{contains:async()=>true,request:()=>++permissionCalls===1?new Promise(resolve=>{completeOldPermission=resolve;}):Promise.resolve(true)}}});
-vm.runInContext(await readFile(new URL('../extension/src/ui.js',import.meta.url),'utf8'),ui);
+vm.runInContext(await readFile(new URL('../../extension/src/ui.js',import.meta.url),'utf8'),ui);
 const old=form.onsubmit({preventDefault(){}});
 await form.onsubmit({preventDefault(){}});
 const current=output.textContent;

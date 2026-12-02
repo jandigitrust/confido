@@ -53,6 +53,9 @@ func members(d *json.Decoder, t reflect.Type, depth int) bool {
 	if err != nil {
 		return false
 	}
+	if token == nil && t != nil && t.Kind() == reflect.Struct {
+		return false
+	}
 	switch token {
 	case json.Delim('{'):
 		seen := map[string]bool{}

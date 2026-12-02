@@ -113,7 +113,7 @@ func (h *HTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ctx.Err() != nil {
-		writeFailure(w, http.StatusGatewayTimeout, internal())
+		writeFailure(w, http.StatusGatewayTimeout, contracts.Fail("deadline"))
 		return
 	}
 	w.Header().Set("Content-Type", "application/ear+jwt")

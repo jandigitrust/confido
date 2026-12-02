@@ -1,6 +1,8 @@
 package verifier
 
 import (
+	"github.com/jandigitrust/confido/contracts"
+	"github.com/jandigitrust/confido/internal/profiles/azurehcl"
 	"testing"
 
 	"github.com/google/go-tpm/legacy/tpm2"
@@ -22,7 +24,7 @@ func TestMeasuredReferenceAdmission(t *testing.T) {
 			for _, variant := range []string{"valid", "missing_floor", "duplicate_floor", "ambiguous_snapshot"} {
 				t.Run(variant, func(t *testing.T) {
 					var cfg Configuration
-					if decode(raw, &cfg) != nil {
+					if contracts.Decode(raw, &cfg) != nil {
 						t.Fatal("configuration fixture")
 					}
 					var rim corim.UnsignedCorim
@@ -40,7 +42,7 @@ func TestMeasuredReferenceAdmission(t *testing.T) {
 						for n := range cm.Triples.ReferenceValues.Values {
 							ref := &cm.Triples.ReferenceValues.Values[n]
 							oid, _ := ref.Environment.Class.ClassID.GetOID()
-							if oid == snapshotOID {
+							if oid == azurehcl.EnvironmentOID {
 								if variant == "ambiguous_snapshot" {
 									cm.Triples.ReferenceValues.Values = append(cm.Triples.ReferenceValues.Values, *ref)
 								}

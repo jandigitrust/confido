@@ -189,14 +189,19 @@ func (s associationSigner) Sign(result ear.AttestationResult) ([]byte, error) {
 
 // Verify returns the original signed EAR, never a legacy payload projection.
 func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err error) {
+	callerCtx := ctx
 	defer func() {
 		if recover() != nil {
 			output = nil
 			err = internal()
 		}
-		if ctx.Err() != nil {
+		if why := callerCtx.Err(); why != nil {
 			output = nil
-			err = internal()
+			if errors.Is(why, context.DeadlineExceeded) {
+				err = fail("deadline")
+			} else {
+				err = fail("cancelled")
+			}
 		}
 		if err != nil && e.diagnostics != nil {
 			kind := "internal"
@@ -223,12 +228,6 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 				err = fail("deadline")
 			} else {
 				err = fail("cancelled")
-			}
-		}
-		if err != nil && e.diagnostics != nil {
-			var typed *Failure
-			if errors.As(err, &typed) {
-				e.diagnostics.Warn("appraisal invocation failed", "kind", typed.Kind)
 			}
 		}
 	}()

@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def run(args, **kwargs):
     # Tool commands are static lists assembled by this local qualification script.
     # The optional wasm-bindgen executable is an explicit developer CLI choice.
-    subprocess.run(args, cwd=ROOT, check=True, shell=False, **kwargs)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+    subprocess.run(args, cwd=ROOT, check=True, shell=False, **kwargs)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
 
 
 def main():
@@ -38,7 +38,7 @@ def main():
         command = 'test' if package in ['sdk/rust/core', 'sdk/rust/client'] else 'build'
         run(['cargo', command, '--locked', '--manifest-path', package+'/Cargo.toml'], env=env)
     run([python, 'scripts/check_verifier_dependencies.py'])
-    run(["node", "scripts/check_extension_runtime.mjs"])
+    run(["node", "tests/integration/extension_runtime.mjs"])
     run([python, "scripts/build_native.py"])
     # Install the maintained package and compiled extension outside the checkout.
     with tempfile.TemporaryDirectory(prefix='confido-snapshot-') as directory:
@@ -58,7 +58,8 @@ def main():
                    CONFIDO_SNAPSHOT_BROWSER_SDK=str(sdk),
                    CONFIDO_SNAPSHOT_BROWSER_TEST=str(ROOT/'tests/integration/browser.mjs'))
         run([python, 'scripts/check_native.py', '--report', str(args.report.resolve())], env=env)
-        subprocess.run([python, '-m', 'unittest', 'discover', '-s', str(ROOT/'sdk/python/tests'), '-v'], cwd=install,env=env,check=True)
+        # Fixed local test command; python is the operator-selected interpreter.
+        subprocess.run([python, '-m', 'unittest', 'discover', '-s', str(ROOT/'sdk/python/tests'), '-v'], cwd=install,env=env,check=True,shell=False)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
         if identities != {scope: fingerprint(ROOT, scope) for scope in scopes}:
             raise RuntimeError('Consumer sources changed during qualification; rerun required')
         report=json.loads(args.report.read_text())

@@ -1,4 +1,5 @@
 """Exercise the installed SDK against the native library and real mTLS service."""
+import asyncio
 import ctypes
 import gc
 import weakref
@@ -28,7 +29,7 @@ def status(result):
     return result["claims"]["submods"]["SEVSNP"]["ear.status"]
 
 
-def main(library, endpoint):
+async def main(library, endpoint):
     expected = json.loads(read("expectation"))
     selected = expected["context"]
     nonce, table, key = read("nonce"), read("table"), read("key")
@@ -57,35 +58,47 @@ def main(library, endpoint):
     del abandoned
     gc.collect()
     assert reference() is None
-    lib.confido_v2_engine_selection.argtypes = [ctypes.c_uint64, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_size_t)]
+    lib.confido_v3_engine_selection.argtypes = [ctypes.c_uint64, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_size_t)]
     out, size = ctypes.c_void_p(), ctypes.c_size_t()
-    assert lib.confido_v2_engine_selection(handle, ctypes.byref(out), ctypes.byref(size)) == 7
+    assert lib.confido_v3_engine_selection(handle, ctypes.byref(out), ctypes.byref(size)) == 10
     assert not out.value and size.value == 0
     tls = ssl.create_default_context(cafile="ca")
     tls.load_cert_chain("identity")
-    with NativeEngine(library, read("configuration")) as engine, httpx.Client(verify=tls) as client:
-        assert status(engine.appraise(request, key, retained)) == "affirming"
-        wrong = json.loads(request)
-        wrong["model_sha256"] = "f"*64
-        wrong_request = json.dumps(wrong).encode()
-        attempt = prepare_expectation(selected, wrong_request, nonce, selection[1], wrong["model_sha256"], *window)
-        for invoke in (lambda: engine.appraise(wrong_request, key, attempt),
-                       lambda: appraise_remote(client, endpoint, wrong_request, key, attempt)):
+    with NativeEngine(library, read("configuration")) as engine:
+        async with httpx.AsyncClient(verify=tls) as client:
+            assert status(engine.appraise(request, key, retained)) == "affirming"
+            assert status(engine.appraise(request, key, retained, attempt_id=1)) == "affirming"
             try:
-                invoke()
+                engine.appraise(request, key, retained, attempt_id=1)
+            except InvocationError as error:
+                assert error.kind == "invalid_input"
+            else:
+                raise AssertionError("completed attempt ID reused")
+            wrong = json.loads(request)
+            wrong["model_sha256"] = "f"*64
+            wrong_request = json.dumps(wrong).encode()
+            attempt = prepare_expectation(selected, wrong_request, nonce, selection[1], wrong["model_sha256"], *window)
+            try:
+                engine.appraise(wrong_request, key, attempt)
             except InvocationError as error:
                 assert error.kind == "invalid_policy"
             else:
                 raise AssertionError("selection mismatch accepted")
-        collected = collect_snapshot(selected, client, endpoint.replace("/v4/appraise", "/tee-report"),
-                                     table, *selection)
-        attempt = prepare_expectation(selected, collected, *selection, *window)
-        assert status(appraise_remote(client, endpoint, collected, key, attempt)) == "affirming"
-        assert status(engine.appraise(negative, key, applicable)) == "contraindicated"
-        assert status(appraise_remote(client, endpoint, negative, key, applicable)) == "contraindicated"
-        Path("python-result").write_text(json.dumps({"request_sha256": attempt["request_sha256"],
-            "context": selected, "native": "affirming", "mtls": "affirming", "negative": "contraindicated"}))
+            try:
+                await appraise_remote(client, endpoint, wrong_request, key, attempt)
+            except InvocationError as error:
+                assert error.kind == "invalid_policy"
+            else:
+                raise AssertionError("remote selection mismatch accepted")
+            collected = await collect_snapshot(selected, client, endpoint.replace("/v4/appraise", "/tee-report"),
+                                         table, *selection)
+            attempt = prepare_expectation(selected, collected, *selection, *window)
+            assert status(await appraise_remote(client, endpoint, collected, key, attempt)) == "affirming"
+            assert status(engine.appraise(negative, key, applicable)) == "contraindicated"
+            assert status(await appraise_remote(client, endpoint, negative, key, applicable)) == "contraindicated"
+            Path("python-result").write_text(json.dumps({"request_sha256": attempt["request_sha256"],
+                "context": selected, "native": "affirming", "mtls": "affirming", "negative": "contraindicated"}))
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    asyncio.run(main(*sys.argv[1:]))
