@@ -4,6 +4,7 @@ Usage: cargo metadata --locked --format-version 1 ... > metadata.json
        python3 scripts/collect_licenses.py metadata.json output.tar.gz
 """
 
+import gzip
 import hashlib
 import io
 import json
@@ -165,7 +166,10 @@ def collect(
                 "files": paths,
             }
         )
-    with tarfile.open(output, "w:gz") as archive:
+    # Both the gzip header and the tar members must be independent of build time.
+    with (Path(output).open("wb") as raw,
+          gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as gz,
+          tarfile.open(fileobj=gz, mode="w") as archive):
         for name, content in sorted(files.items()):
             add_bytes(archive, name, content)
         add_bytes(

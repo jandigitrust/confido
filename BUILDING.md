@@ -23,6 +23,7 @@ python3.15 scripts/check_snapshot.py --python python3.15 --report .artifacts/sna
 python3.15 -m unittest discover -s tests -v
 python3.15 extension/build.py
 python3.15 extension/build.py --browser firefox
+python3.15 extension/build.py --browser safari
 ```
 
 The runner installs the Python module and WASM SDK into a temporary directory,
@@ -48,4 +49,13 @@ Offline builders can supply a full clean Git checkout at `.deps/services` at the
 
 Install or copy the native artifacts from `.artifacts/native/`. The wheel contains result admission and Python adapters. Direct evidence appraisal requires the separate matching shared library. The JS/WASM package requires an explicitly approved service for evidence appraisal. Wheel build targets outside Linux amd64/glibc qualify only their independently tested portable package paths.
 
-After the full runner and both extension builds, run `python3.15 scripts/release_manifest.py`. The external manifest binds the executable, library/header, CLI, wheel, JS/WASM, browser archives and native notices to their actual bytes. Runtime and qualification harness have separate input hashes. Browser packages are unsigned unpacked-extension distributions, tested locally.
+After the full runner and the extension builds, run `python3.15 scripts/release_manifest.py`. The external manifest binds the executable, library/header, CLI, wheel, JS/WASM, browser archives and native notices to their actual bytes. Runtime and qualification harness have separate input hashes. Browser packages are unsigned unpacked-extension distributions, tested locally.
+
+External Go applications importing `github.com/jandigitrust/confido/verifier` must
+supply the same pinned Services replacement in their main module. Go only applies
+replace directives from the main module. Point it to the verified embedded
+checkout prepared above before resolving or building that application.
+
+On Linux, build the test host with `go test -race -c -o /tmp/confido-verifier-test ./verifier`.
+From `verifier/`, run `strace -f -e trace=bind -e inject=bind:error=EACCES /tmp/confido-verifier-test -test.run '^TestRealSNP$'`.
+Both original-token outcomes must pass with binding denied.

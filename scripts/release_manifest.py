@@ -58,7 +58,7 @@ def main():
     wheel, = (ROOT/"sdk/python/dist").glob("*.whl")
     artifacts = [ROOT/".artifacts/native"/name for name in ("confido-verifier","libconfido.so","libconfido.h")]
     artifacts += [ROOT/"cli/target/debug/confido-cli",wheel]
-    for name, source in (("javascript",ROOT/".artifacts/sdk"),("chromium",ROOT/"extension/dist/chromium"),("firefox",ROOT/"extension/dist/firefox")):
+    for name, source in (("javascript",ROOT/".artifacts/sdk"),("chromium",ROOT/"extension/dist/chromium"),("firefox",ROOT/"extension/dist/firefox"),("safari",ROOT/"extension/dist/safari")):
         required = "_native_bg.wasm" if name=="javascript" else "runtime-manifest.json"
         if not (source/required).is_file():
             raise SystemExit(f"Build {name} before creating the release manifest")
@@ -70,7 +70,7 @@ def main():
     artifacts.append(notices)
     catalog=ROOT/"contracts/capabilities.json"
     record=json.loads(catalog.read_text())
-    paths = [ROOT/"go.mod",ROOT/"go.sum",catalog]
+    paths = [ROOT/"go.mod",ROOT/"go.sum",ROOT/"LICENSE",ROOT/"THIRD_PARTY_NOTICES.md",catalog]
     paths += [ROOT/path for path in ("sdk/rust/core/Cargo.lock","sdk/rust/client/Cargo.lock","sdk/python/Cargo.lock","sdk/javascript/Cargo.lock","cli/Cargo.lock")]
     paths += sorted(ROOT.glob("internal/policy/modules/*.rego"))+sorted(ROOT.glob("internal/veraison/upstream/*.in"))
     preamble = ROOT/".deps/embedded-services/policy/opa.rego"

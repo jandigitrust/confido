@@ -172,11 +172,23 @@ func ValidateMaterial(rim *corim.UnsignedCorim, selected string, legacy bool) er
 				}
 				fields[id] = m
 			}
-			value, ok := onlyDigest(fields[641], 7, 48)
-			if !ok || string(value) != launch {
-				return bad
-			}
 			if oid == platformOID {
+				value, ok := onlyDigest(fields[641], 7, 48)
+				if !ok || string(value) != launch {
+					return bad
+				}
+				if selected != SnapshotContext {
+					// The stock SNP matcher compares the component floors for both supported SVN tags.
+					tcb := fields[647]
+					if tcb.Val.SVN == nil || tcb.AuthorizedBy != nil || !sameValue(tcb.Val, comid.Mval{SVN: tcb.Val.SVN}) {
+						return bad
+					}
+					switch tcb.Val.SVN.Value.(type) {
+					case *comid.TaggedSVN, *comid.TaggedMinSVN:
+					default:
+						return bad
+					}
+				}
 				for _, id := range []uint64{10, 11, 12} {
 					if _, ok := fields[id]; ok {
 						return bad

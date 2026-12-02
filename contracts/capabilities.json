@@ -407,5 +407,47 @@
     "whole_system_software": "qualified collector coverage and independent complete baselines",
     "gpu": "authenticated producer evidence and authorized component endorsements",
     "layered_models": "separate model authority and resolution protocol"
+  },
+  "packages": {
+    "confido-verifier": {
+      "target": "Linux x86_64/glibc",
+      "contracts": [
+        "request-v3",
+        "request-v4",
+        "go-ear-dotted/1"
+      ],
+      "mode": "single immutable mTLS service"
+    },
+    "libconfido": {
+      "target": "Linux x86_64/glibc",
+      "c_abi": 3,
+      "mode": "synchronous in-process appraisal"
+    },
+    "confido": {
+      "rust": "1.98.0",
+      "mode": "snapshot wire-v1 adaptation and Go EAR admission"
+    },
+    "confido-client/cli": {
+      "qualified_target": "Linux x86_64/glibc",
+      "mode": "explicit native ABI 3 or HTTPS invocation"
+    },
+    "confido-client wheel": {
+      "python": "CPython 3.15",
+      "version": "0.3.0a3",
+      "qualified_target": "manylinux x86_64",
+      "mode": "portable admission; local appraisal requires matching separately installed library"
+    },
+    "javascript": {
+      "wasm": "wasm32-unknown-unknown",
+      "mode": "signed EAR admission; evidence appraisal requires selected HTTPS service"
+    },
+    "extension": {
+      "packages": [
+        "chromium",
+        "firefox",
+        "safari"
+      ],
+      "qualification": "unsigned browser packages; compiled WASM/Node mTLS integration, no deployed browser TLS qualification"
+    }
   }
 }

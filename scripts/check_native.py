@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 from prepare_veraison import prepare, REVISION
@@ -32,16 +33,23 @@ def main():
     parser.add_argument("--report", type=Path, help="write metadata only")
     args = parser.parse_args()
     tested_sources = {scope:source_digest(scope) for scope in ("runtime","harness")}
-    prepare()
-    process = subprocess.Popen(["go", "test", "-mod=readonly", "-race", "-count=1", "-json", "./..."],
-                               cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    env = dict(os.environ)
+    if not (env.get("CONFIDO_SNAPSHOT_LIBRARY") and env.get("CONFIDO_SNAPSHOT_SERVICE")):
+        from build_native import build
+        build()
+        env.update(CONFIDO_SNAPSHOT_SERVICE=str(ROOT/".artifacts/native/confido-verifier"),
+                   CONFIDO_SNAPSHOT_LIBRARY=str(ROOT/".artifacts/native/libconfido.so"))
+    else:
+        prepare()
+    process = subprocess.Popen(["go", "test", "-mod=readonly", "-race", "-count=1", "-timeout=20m", "-json", "./..."],
+                               cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True)
     passed, failed, skipped = [], [], []
     for line in process.stdout:
         event = json.loads(line)
         if event.get("Action") in ("pass", "fail") and "Test" in event:
             name = event["Test"]
             (passed if event["Action"] == "pass" else failed).append(name)
-            print(f'{event["Action"]}: {name}')
+            print(f'{event["Action"]}: {name}', flush=True)
         if event.get("Action") == "skip" and "Test" in event:
             skipped.append(event["Test"])
         # Only emit fixed, data-free boundary categories for cross-runtime diagnosis.

@@ -21,7 +21,7 @@ func TestCompositeReferenceAdmission(t *testing.T) {
 	}
 	original := config.CoRIM
 	signer := testSigner(t)
-	for _, variant := range []string{"valid", "duplicate-key", "duplicate-environment", "missing-log", "wrong-algorithm", "mask", "noncanonical", "hash-conflict", "unknown-class", "contradictory-platform", "missing-platform", "mixed-profile"} {
+	for _, variant := range []string{"valid", "minimal", "missing-tcb", "duplicate-key", "duplicate-environment", "missing-log", "wrong-algorithm", "mask", "noncanonical", "hash-conflict", "unknown-class", "contradictory-platform", "missing-platform", "mixed-profile"} {
 		t.Run(variant, func(t *testing.T) {
 			var rim corim.UnsignedCorim
 			if rim.FromCBOR(original) != nil {
@@ -39,6 +39,17 @@ func TestCompositeReferenceAdmission(t *testing.T) {
 				}
 				for n := range refs.Values {
 					r := &refs.Values[n]
+					if variant == "missing-tcb" || (variant == "minimal" && azurehcl.ClassOID(r.Environment) == azurehcl.EnvironmentOID) {
+						kept := make([]comid.Measurement, 0, len(r.Measurements.Values))
+						for _, m := range r.Measurements.Values {
+							id, _ := m.Key.GetKeyUint()
+							if variant == "missing-tcb" && id == 647 || variant == "minimal" && (id != 10 && id != 11 && id != 12) {
+								continue
+							}
+							kept = append(kept, m)
+						}
+						r.Measurements.Values = kept
+					}
 					if azurehcl.ClassOID(r.Environment) != azurehcl.EnvironmentOID {
 						continue
 					}
@@ -86,11 +97,11 @@ func TestCompositeReferenceAdmission(t *testing.T) {
 			cfg.CoRIM, _ = rim.ToCBOR()
 			scheme := azurehcl.New(MeasuredContext, nil, nil, nil)
 			hook, err := scheme.ValidateCorim(&rim)
-			if err != nil || hook.IsValid != (variant == "valid") {
+			if err != nil || hook.IsValid != (variant == "valid" || variant == "minimal") {
 				t.Fatal("unexpected provisioning outcome")
 			}
 			e, err := New(signer, encode(cfg))
-			if variant != "valid" {
+			if variant != "valid" && variant != "minimal" {
 				if e != nil || err == nil {
 					t.Fatal("admitted malformed material")
 				}

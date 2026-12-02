@@ -234,7 +234,7 @@ func signFixture(t *testing.T, measured bool, change func(*azurehcl.SnapshotEvid
 			snap := *ref
 			snap.Environment.Class = comid.NewClassOID(azurehcl.EnvironmentOID)
 			snap.Measurements.Values = append([]comid.Measurement(nil), ref.Measurements.Values...)
-			// Clone a valid contracts.Digest measurement, assigning explicit snapshot reference keys.
+			// Construct a digest measurement, assigning explicit snapshot reference keys.
 			for _, pair := range []struct {
 				key   uint64
 				value []byte
