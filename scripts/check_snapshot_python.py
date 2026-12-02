@@ -9,7 +9,7 @@ from pathlib import Path
 
 import httpx
 from confido_client import (NativeEngine, admit_result, appraise_remote, collect_snapshot,
-                            prepare_expectation, snapshot_request_from_wire)
+                            prepare_expectation, snapshot_request_from_wire, snapshot_profile)
 
 
 def read(name):
@@ -40,7 +40,7 @@ def main(library, endpoint):
     for weaker in ("attested-snapshot/1", "attested-snapshot/2"):
         if weaker != selected:
             rejected(prepare_expectation, weaker, request, *selection, *window)
-            rejected(admit_result, read("token"), key, dict(expected, context=weaker))
+            rejected(admit_result, read("token"), key, dict(expected, context=weaker, profile=snapshot_profile(weaker)))
     for path in Path(".").glob("weaker-*"):
         rejected(admit_result, path.read_bytes(), key, expected)
     token = read("token")

@@ -60,7 +60,7 @@ for(const field of ['profile','request_sha256','model_sha256','material_sha256']
 }
 for(const weaker of ['attested-snapshot/1','attested-snapshot/2'].filter(c=>c!==expected.context)){
  assert.throws(()=>sdk.prepare_expectation(weaker,derived,nonce,expected.material_sha256,expected.model_sha256,expected.not_before,expected.not_after));
- assert.throws(()=>sdk.admit_result(token,key,{...expected,context:weaker}));
+ assert.throws(()=>sdk.admit_result(token,key,{...expected,context:weaker,profile:sdk.snapshot_profile(weaker)}));
 }
 assert.throws(()=>sdk.admit_result(token,key,{...expected,not_after:0}));
 assert.equal(remote.claims.submods.SEVSNP['ear.status'],'affirming');

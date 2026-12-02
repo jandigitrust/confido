@@ -35,7 +35,8 @@ assert.ok(messages.at(-1).error);assert.equal(sent,1);
 
 const output={textContent:''},form={};
 const endpoint={value:input.endpoint};
-const file={size:2,arrayBuffer:async()=>new TextEncoder().encode('{}').buffer};
+const fileBytes=new TextEncoder().encode('{"context":"attested-snapshot/2"}');
+const file={size:fileBytes.length,arrayBuffer:async()=>fileBytes.buffer};
 let completeOldPermission,permissionCalls=0;
 let browserWorker;
 class Worker {
@@ -43,7 +44,7 @@ class Worker {
  postMessage(message){this.onmessage({data:{id:message.id,result:{current:true}}});}
 }
 const ui=vm.createContext({Worker,URL,TextDecoder,Uint8Array,MessageChannel,
- document:{querySelector:selector=>selector==='#result'?output:selector==='#appraise'?form:selector==='#endpoint'?endpoint:{files:[file]}},
+ document:{querySelector:selector=>selector==='#result'?output:selector==='#appraise'?form:selector==='#endpoint'?endpoint:selector==='#context'?{value:'attested-snapshot/2'}:{files:[file]}},
  chrome:{permissions:{contains:async()=>true,request:()=>++permissionCalls===1?new Promise(resolve=>{completeOldPermission=resolve;}):Promise.resolve(true)}}});
 vm.runInContext(await readFile(new URL('../extension/src/ui.js',import.meta.url),'utf8'),ui);
 const old=form.onsubmit({preventDefault(){}});

@@ -78,3 +78,5 @@ rejects construction until that initialization succeeds. NewWithLogger accepts
 an application-owned slog logger and emits fixed invocation categories. The
 service configures this logger by default. Signal handling stops admissions
 and drains active HTTP requests before releasing their engine.
+
+Measured and strict admission requires one supported TCB floor (key 647) on each platform reference. Snapshot material has one reference per launch subject. Ambiguous alternatives fail configuration admission before appraisal. Legacy expectations without an explicit context and profile must be recreated from the caller's original request, challenge and approved selection.

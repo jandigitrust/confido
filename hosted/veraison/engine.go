@@ -93,6 +93,7 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 		return nil, fail("invalid_policy")
 	}
 	anchors, references := 0, 0
+	snapshotSubjects := map[string]bool{}
 	for _, tag := range rim.Tags {
 		if tag.Number != corim.ComidTag {
 			return nil, fail("invalid_policy")
@@ -107,14 +108,48 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 		if cm.Triples.ReferenceValues != nil {
 			references += len(cm.Triples.ReferenceValues.Values)
 			for _, ref := range cm.Triples.ReferenceValues.Values {
+				oid := ""
+				if ref.Environment.Class != nil && ref.Environment.Class.ClassID != nil {
+					oid, _ = ref.Environment.Class.ClassID.GetOID()
+				}
+				if (snapshot || measured) && oid == snapshotOID {
+					instance := ref.Environment.Instance
+					if instance == nil || instance.Type() != comid.BytesType || len(instance.Bytes()) != 48 {
+						return nil, fail("invalid_policy")
+					}
+					subject := string(instance.Bytes())
+					if snapshotSubjects[subject] {
+						return nil, fail("invalid_policy")
+					}
+					snapshotSubjects[subject] = true
+				}
+				if measured && oid != "1.3.6.1.4.1.3704.3.1" && oid != snapshotOID {
+					return nil, fail("invalid_policy")
+				}
+				floors := 0
+
 				launchMeasurement := false
 				for _, measurement := range ref.Measurements.Values {
 					if measurement.Key != nil {
 						key, err := measurement.Key.GetKeyUint()
+						if measured && oid != "" && oid != snapshotOID && err == nil && key == 647 {
+							if measurement.Val.SVN == nil {
+								return nil, fail("invalid_policy")
+							}
+							switch measurement.Val.SVN.Value.(type) {
+							case *comid.TaggedSVN, *comid.TaggedMinSVN:
+							default:
+								return nil, fail("invalid_policy")
+							}
+							floors++
+						}
 						if err == nil && key == 641 && measurement.Val.Digests != nil && len(*measurement.Val.Digests) > 0 {
 							launchMeasurement = true
 						}
 					}
+				}
+				if measured && oid != snapshotOID && floors != 1 {
+					return nil, fail("invalid_policy")
 				}
 				if !launchMeasurement {
 					return nil, fail("invalid_policy")
@@ -122,7 +157,7 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 			}
 		}
 	}
-	if anchors == 0 || references == 0 {
+	if anchors == 0 || references == 0 || (snapshot || measured) && len(snapshotSubjects) == 0 {
 		return nil, fail("invalid_policy")
 	}
 	if signer == nil {
