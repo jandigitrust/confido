@@ -28,9 +28,13 @@ import (
 func TestInstalledService(t *testing.T) {
 	directory := t.TempDir()
 	binary := filepath.Join(directory, "confido-verifier")
-	build := exec.CommandContext(t.Context(), "go", "build", "-mod=readonly", "-o", binary, "../cmd/confido-verifier")
-	if build.Run() != nil {
-		t.Fatal("service executable build failed")
+	if installed := os.Getenv("CONFIDO_SNAPSHOT_SERVICE"); installed != "" {
+		binary = installed
+	} else {
+		build := exec.CommandContext(t.Context(), "go", "build", "-mod=readonly", "-o", binary, "../cmd/confido-verifier")
+		if build.Run() != nil {
+			t.Fatal("service executable build failed")
+		}
 	}
 	// Reuse the test HTTPS authority/caller, retaining all keys in the private
 	// test directory. No key bytes, responses or Evidence enter process argv.

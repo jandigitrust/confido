@@ -5,21 +5,92 @@ use std::{error::Error, ffi::c_void, path::Path};
 pub type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 pub use confido;
 
-/// Caller-configured TLS with mandatory HTTPS, no redirects and a bounded timeout.
+/// The caller configures TLS credentials, CA roots and the connection pool.
 pub struct HttpsClient(reqwest::Client);
 impl HttpsClient {
     pub fn new(builder: reqwest::ClientBuilder, timeout: std::time::Duration) -> Result<Self> {
         if timeout.is_zero() || timeout > std::time::Duration::from_secs(120) {
-            return Err("invalid HTTPS timeout".into());
+            return Err(InvocationError("invalid_configuration").into());
         }
         Ok(Self(
             builder
                 .https_only(true)
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(timeout)
-                .build()?,
+                .build()
+                .map_err(|_| InvocationError("invalid_configuration"))?,
         ))
     }
+}
+const ERROR_KINDS: &[&str] = &[
+    "invalid_input",
+    "invalid_context",
+    "invalid_policy",
+    "invalid_configuration",
+    "invalid_material",
+    "unsupported_profile",
+    "unsupported_version",
+    "unsupported_provider",
+    "not_initialized",
+    "closed",
+    "capacity",
+    "deadline",
+    "cancelled",
+    "resource_limit",
+    "unauthorized",
+    "transport",
+    "internal",
+];
+#[derive(Debug)]
+pub struct InvocationError(pub &'static str);
+impl std::fmt::Display for InvocationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "appraisal invocation failed: {}", self.0)
+    }
+}
+impl Error for InvocationError {}
+fn status(code: u32) -> Result<()> {
+    if code == 0 {
+        return Ok(());
+    }
+    Err(InvocationError(
+        ERROR_KINDS
+            .get((code - 1) as usize)
+            .copied()
+            .unwrap_or("internal"),
+    )
+    .into())
+}
+fn transport(e: reqwest::Error) -> InvocationError {
+    InvocationError(if e.is_timeout() {
+        "deadline"
+    } else {
+        "transport"
+    })
+}
+async fn response_bytes(mut response: reqwest::Response) -> Result<Vec<u8>> {
+    let success = response.status().is_success();
+    let limit = if success { MAX_TOKEN } else { 4096 };
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(transport)? {
+        if chunk.len() > limit - bytes.len() {
+            return Err(InvocationError("resource_limit").into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if !success {
+        let error = serde_json::from_slice::<serde_json::Value>(&bytes).ok();
+        let kind = error.as_ref().and_then(|e| e["kind"].as_str());
+        return Err(InvocationError(
+            ERROR_KINDS
+                .iter()
+                .copied()
+                .find(|name| Some(*name) == kind)
+                .unwrap_or("transport"),
+        )
+        .into());
+    }
+    Ok(bytes)
 }
 pub async fn appraise_remote(
     client: &HttpsClient,
@@ -30,30 +101,24 @@ pub async fn appraise_remote(
 ) -> Result<AdmittedEar> {
     validate_endpoint(endpoint)?;
     if request.len() > MAX_TOKEN {
-        return Err("request size limit".into());
+        return Err(InvocationError("resource_limit").into());
     }
     if confido::sha256(request) != expected.request_sha256 {
-        return Err("request identity mismatch".into());
+        return Err(InvocationError("invalid_context").into());
     }
-    let mut response = client
+    let response = client
         .0
         .post(endpoint)
         .header("Content-Type", "application/json")
         .body(request.to_vec())
         .send()
-        .await?
-        .error_for_status()?;
-    let mut token = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        if token.len() + chunk.len() > MAX_TOKEN {
-            return Err("response size limit".into());
-        };
-        token.extend_from_slice(&chunk)
-    }
+        .await
+        .map_err(transport)?;
+    let token = response_bytes(response).await?;
     Ok(admit_result(&token, key, expected, now_unix()?)?)
 }
 
-/// In-process Go C ABI 2. The library path and key/admission configuration are
+/// In-process Go C ABI 3. The library path and key/admission configuration are
 /// operator-owned. The runtime stays loaded for process lifetime (Go requirement).
 pub struct NativeEngine {
     library: &'static Library,
@@ -62,26 +127,44 @@ pub struct NativeEngine {
 impl NativeEngine {
     pub fn new(path: &Path, configuration: &[u8]) -> Result<Self> {
         if configuration.len() > MAX_TOKEN {
-            return Err("configuration size limit".into());
+            return Err(InvocationError("resource_limit").into());
         }
         unsafe {
-            let library = Box::leak(Box::new(Library::new(path)?));
+            static LIBS: std::sync::LazyLock<
+                std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, &'static Library>>,
+            > = std::sync::LazyLock::new(Default::default);
+            let path = path
+                .canonicalize()
+                .map_err(|_| InvocationError("invalid_configuration"))?;
+            let mut libs = LIBS.lock().map_err(|_| InvocationError("internal"))?;
+            let library = match libs.get(&path) {
+                Some(l) => *l,
+                None => {
+                    let lib: &'static Library = Box::leak(Box::new(
+                        Library::new(&path)
+                            .map_err(|_| InvocationError("invalid_configuration"))?,
+                    ));
+                    libs.insert(path, lib);
+                    lib
+                }
+            };
+            drop(libs);
             let abi: libloading::Symbol<unsafe extern "C" fn() -> u32> =
                 library.get(b"confido_abi_version")?;
-            if abi() != 2 {
-                return Err("unsupported native ABI".into());
+            if abi() != 3 {
+                return Err(InvocationError("unsupported_version").into());
             }
             let init: libloading::Symbol<unsafe extern "C" fn() -> u32> =
-                library.get(b"confido_v2_runtime_init")?;
-            if init() != 0 {
-                return Err("runtime initialization failed".into());
-            }
-            let new: libloading::Symbol<unsafe extern "C" fn(*const u8, usize) -> u64> =
-                library.get(b"confido_v2_engine_new")?;
-            let handle = new(configuration.as_ptr(), configuration.len());
-            if handle == 0 {
-                return Err("engine admission failed".into());
-            };
+                library.get(b"confido_v3_runtime_init")?;
+            status(init())?;
+            let new: libloading::Symbol<unsafe extern "C" fn(*const u8, usize, *mut u64) -> u32> =
+                library.get(b"confido_v3_engine_new")?;
+            let mut handle = 0;
+            status(new(
+                configuration.as_ptr(),
+                configuration.len(),
+                &mut handle,
+            ))?;
             Ok(Self { library, handle })
         }
     }
@@ -91,21 +174,55 @@ impl NativeEngine {
         key: &[u8],
         expected: &Expectation,
     ) -> Result<AdmittedEar> {
+        static IDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        self.appraise_attempt(
+            IDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            30000,
+            request,
+            key,
+            expected,
+        )
+    }
+    pub fn cancel(&self, attempt: u64) -> Result<()> {
+        unsafe {
+            let cancel: libloading::Symbol<unsafe extern "C" fn(u64, u64) -> u32> =
+                self.library.get(b"confido_v3_engine_cancel")?;
+            status(cancel(self.handle, attempt))
+        }
+    }
+    pub fn appraise_attempt(
+        &self,
+        attempt: u64,
+        budget_ms: u32,
+        request: &[u8],
+        key: &[u8],
+        expected: &Expectation,
+    ) -> Result<AdmittedEar> {
         if request.len() > MAX_TOKEN {
-            return Err("request size limit".into());
+            return Err(InvocationError("resource_limit").into());
         }
         if confido::sha256(request) != expected.request_sha256 {
-            return Err("request identity mismatch".into());
+            return Err(InvocationError("invalid_context").into());
         }
         unsafe {
             let verify: libloading::Symbol<
-                unsafe extern "C" fn(u64, *const u8, usize, *mut *mut u8, *mut usize) -> u32,
-            > = self.library.get(b"confido_v2_engine_verify")?;
+                unsafe extern "C" fn(
+                    u64,
+                    u64,
+                    u32,
+                    *const u8,
+                    usize,
+                    *mut *mut u8,
+                    *mut usize,
+                ) -> u32,
+            > = self.library.get(b"confido_v3_engine_verify")?;
             let free: libloading::Symbol<unsafe extern "C" fn(*mut c_void)> =
-                self.library.get(b"confido_v2_buffer_free")?;
+                self.library.get(b"confido_v3_buffer_free")?;
             let (mut output, mut length) = (std::ptr::null_mut(), 0usize);
             let code = verify(
                 self.handle,
+                attempt,
+                budget_ms,
                 request.as_ptr(),
                 request.len(),
                 &mut output,
@@ -117,9 +234,7 @@ impl NativeEngine {
                 Some(std::slice::from_raw_parts(output, length).to_vec())
             };
             free(output.cast());
-            if code != 0 {
-                return Err("native invocation failed".into());
-            }
+            status(code)?;
             Ok(admit_result(
                 &token.ok_or("invalid native output")?,
                 key,
@@ -134,7 +249,7 @@ impl Drop for NativeEngine {
         unsafe {
             if let Ok(close) = self
                 .library
-                .get::<unsafe extern "C" fn(u64)>(b"confido_v2_engine_close")
+                .get::<unsafe extern "C" fn(u64)>(b"confido_v3_engine_close")
             {
                 close(self.handle)
             }
@@ -161,21 +276,15 @@ pub async fn collect_snapshot(
         return Err("independent 32-byte challenge required".into());
     }
     let body = serde_json::to_vec(&serde_json::json!({"nonce":base64::encode(nonce)}))?;
-    let mut response = client
+    let response = client
         .0
         .post(endpoint)
         .header("Content-Type", "application/json")
         .body(body)
         .send()
-        .await?
-        .error_for_status()?;
-    let mut raw = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        if raw.len() + chunk.len() > MAX_TOKEN {
-            return Err("producer response size limit".into());
-        };
-        raw.extend_from_slice(&chunk)
-    }
+        .await
+        .map_err(transport)?;
+    let raw = response_bytes(response).await?;
     Ok(confido::snapshot_request_from_wire(
         context,
         &raw,

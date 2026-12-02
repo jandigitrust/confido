@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"github.com/jandigitrust/confido/contracts"
 	"github.com/jandigitrust/confido/internal/material"
+	fixedpolicy "github.com/jandigitrust/confido/internal/policy"
 	"github.com/jandigitrust/confido/internal/profiles/azurehcl"
 	"log/slog"
 	"maps"
-	"strings"
 	"sync"
 	"time"
 
@@ -52,19 +52,6 @@ type Engine struct {
 	requestVersion int
 }
 
-func modelRules(min uint32) string {
-	return fmt.Sprintf(`package policy
-configuration = APPROVED_CONFIG {
- evidence.confido_authenticated_v1.verified == true
- evidence.confido_authenticated_v1.guest_svn >= %d
- evidence.confido_authenticated_v1.vmpl == 0
- evidence.confido_authenticated_v1.debug == false
- evidence.confido_authenticated_v1.migration == false
-} else = UNSUPPORTABLE_CONFIG
-added_claims = {"model": "snp-baseline/1", "minimum_guest_svn": %d}
-`, min, min)
-}
-
 // New admits only independently approved unsigned CoRIM. Signed third-party
 // manifests are rejected: parsing or insertion does not authenticate a publisher.
 func New(signer earsigner.IEarSigner, raw []byte) (*Engine, error) {
@@ -89,24 +76,19 @@ func NewWithOptions(signer earsigner.IEarSigner, raw []byte, options Options) (*
 	}
 	var cfg Configuration
 	if err := contracts.Decode(raw, &cfg); err != nil {
+		if len(raw) > MaxBundle {
+			return nil, err
+		}
+		return nil, fail("invalid_configuration")
+	}
+	selected, err := contracts.Select(cfg.SchemaVersion, cfg.Model.ID, cfg.RequiredProviders)
+	if err != nil {
 		return nil, err
 	}
-	snapshot := cfg.SchemaVersion == 2 && cfg.Model.ID == SnapshotModel
-	strict := cfg.SchemaVersion == 4 && cfg.Model.ID == StrictModel
-	measured := strict || cfg.SchemaVersion == 3 && cfg.Model.ID == MeasuredModel
-	if (!snapshot && !measured && (cfg.SchemaVersion != 1 || cfg.Model.ID != ModelID)) || cfg.Model.MinimumGuestSVN == nil || len(cfg.CoRIM) == 0 {
-		return nil, fail("invalid_policy")
+	if cfg.Model.MinimumGuestSVN == nil {
+		return nil, fail("invalid_configuration")
 	}
-	selectedContext := Context
-	if snapshot {
-		selectedContext = SnapshotContext
-	}
-	if measured {
-		selectedContext = MeasuredContext
-	}
-	if strict {
-		selectedContext = StrictContext
-	}
+	selectedContext, selectedVersion := selected.Context, selected.RequestVersion
 	if err := material.Validate(cfg.CoRIM, selectedContext); err != nil {
 		return nil, err
 	}
@@ -133,7 +115,7 @@ func NewWithOptions(signer earsigner.IEarSigner, raw []byte, options Options) (*
 	}
 	if err := st.AddCorimBytes(cfg.CoRIM, material.Namespace, true); err != nil {
 		st.Fini()
-		return nil, fail("invalid_policy")
+		return nil, fail("invalid_material")
 	}
 	logger := zap.NewNop().Sugar()
 	memory := &kvstore.Memory{}
@@ -147,20 +129,10 @@ func NewWithOptions(signer earsigner.IEarSigner, raw []byte, options Options) (*
 		st.Fini()
 		return nil, internal()
 	}
-	rules := modelRules(*cfg.Model.MinimumGuestSVN)
-	selectedVersion := 3
-	if snapshot || measured {
-		selectedContext, selectedVersion = SnapshotContext, 4
-		rules = strings.Replace(rules, "} else =", " evidence.confido_authenticated_v1.snapshot_verified == true\n evidence.confido_authenticated_v1.snapshot_reference_match == true\n} else =", 1)
-		if measured {
-			selectedContext = MeasuredContext
-			rules = strings.Replace(rules, "} else =", " evidence.confido_authenticated_v1.measurement.boot == \"match\"\n evidence.confido_authenticated_v1.measurement.exact == true\n} else =", 1)
-		}
-		if strict {
-			selectedContext = StrictContext
-			rules = strings.Replace(rules, "} else =", " evidence.confido_authenticated_v1.replay.match == true\n evidence.confido_authenticated_v1.vcek_correspondence == true\n} else =", 1)
-		}
-		rules = strings.ReplaceAll(rules, ModelID, cfg.Model.ID)
+	rules, err := fixedpolicy.Render(selected.PolicyModule, fixedpolicy.Parameters{MinimumGuestSVN: *cfg.Model.MinimumGuestSVN})
+	if err != nil {
+		st.Fini()
+		return nil, internal()
 	}
 	if err := pm.Agent.Validate(context.Background(), rules); err != nil {
 		st.Fini()
@@ -296,7 +268,7 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 	// Stock PolicyManager deliberately permits absence. This native context does
 	// not: require the exact admitted active policy before starting appraisal.
 	pol, err := e.policies.Store.GetActive(policy.PolicyKey{TenantId: material.Tenant, Scheme: material.Scheme, Name: "opa"})
-	if err != nil || contracts.Digest([]byte(pol.Rules)) != e.modelSHA256 {
+	if err != nil || pol == nil || contracts.Digest([]byte(pol.Rules)) != e.modelSHA256 {
 		return nil, internal()
 	}
 	if ctx.Err() != nil {

@@ -34,6 +34,7 @@ pub fn snapshot_request_from_wire(
     if nonce.len() != 32 || material.len() != 64 || model.len() != 64 {
         return Err(AdmissionError::Malformed);
     }
+    crate::json::check(response)?;
     let wire: Value = serde_json::from_slice(response).map_err(|_| AdmissionError::Malformed)?;
     if wire["profile"] != "azure-snp-vtpm-ima/1" || wire["wireVersion"] != 1 {
         return Err(AdmissionError::Unsupported);
@@ -95,6 +96,7 @@ impl crate::Expectation {
         if raw.len() > MAX_TOKEN {
             return Err(AdmissionError::Limit);
         }
+        crate::json::check(raw)?;
         let r: Request<'_> = serde_json::from_slice(raw).map_err(|_| AdmissionError::Malformed)?;
         #[derive(serde::Deserialize)]
         struct Selected {

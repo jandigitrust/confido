@@ -295,7 +295,7 @@ func TestRegisteredProfileAdmission(t *testing.T) {
 				t.Fatal("fixture")
 			}
 			min := uint32(0)
-			if e, err := New(testSigner(t), encode(Configuration{1, raw, Model{ModelID, &min}})); err == nil {
+			if e, err := New(testSigner(t), encode(Configuration{SchemaVersion: 1, CoRIM: raw, Model: Model{ModelID, &min}})); err == nil {
 				e.Close()
 				t.Fatal("invalid profile admitted")
 			}

@@ -18,9 +18,10 @@ func internal() error        { return fail("internal") }
 
 // Configuration is an operator-approved admission, never a peer evidence field.
 type Configuration struct {
-	SchemaVersion int    `json:"schema_version"`
-	CoRIM         []byte `json:"corim"`
-	Model         Model  `json:"model"`
+	RequiredProviders []string `json:"required_providers,omitempty"`
+	SchemaVersion     int      `json:"schema_version"`
+	CoRIM             []byte   `json:"corim"`
+	Model             Model    `json:"model"`
 }
 type Model struct {
 	ID              string  `json:"id"`

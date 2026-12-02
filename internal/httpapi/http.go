@@ -31,7 +31,7 @@ func NewHTTPHandler(engine Engine, concurrency int, timeout time.Duration) (*HTT
 func (h *HTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 {
-		writeFailure(w, 401, contracts.Fail("internal"))
+		writeFailure(w, 401, contracts.Fail("unauthorized"))
 		return
 	}
 	if r.URL.Path == fmt.Sprintf("/v%d/selection", h.engine.RequestVersion()) {
@@ -108,9 +108,7 @@ func (h *HTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				status = 413
 			}
 		}
-		if ctx.Err() != nil {
-			status = 504
-		}
+
 		writeFailure(w, status, err)
 		return
 	}

@@ -104,6 +104,72 @@ pub fn sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
+// Private codec for github.com/veraison/ear's dotted-field JWT generation.
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Dimension {
+    InstanceIdentity,
+    Configuration,
+    Executables,
+    FileSystem,
+    Hardware,
+    RuntimeOpaque,
+    StorageOpaque,
+    SourcedData,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Tier {
+    None,
+    Affirming,
+    Warning,
+    Contraindicated,
+}
+#[derive(Deserialize)]
+struct Association {
+    context: String,
+    profile: String,
+    request_sha256: String,
+    evidence_sha256: String,
+    material_sha256: String,
+    model_sha256: String,
+}
+#[derive(Deserialize)]
+struct Annotations {
+    #[serde(rename = "confido-native-v4")]
+    association: Association,
+}
+#[derive(Deserialize)]
+struct Appraisal {
+    #[serde(rename = "ear.status")]
+    _tier: Tier,
+    #[serde(rename = "ear.trustworthiness-vector")]
+    _vector: std::collections::BTreeMap<Dimension, i8>,
+    #[serde(rename = "ear.veraison.annotated-evidence")]
+    annotations: Annotations,
+    #[serde(rename = "ear.appraisal-policy-id")]
+    _policy: Option<String>,
+    #[serde(rename = "ear.veraison.policy-claims")]
+    _policy_claims: Option<serde_json::Map<String, Value>>,
+}
+#[derive(Deserialize)]
+struct VerifierIdentity {
+    #[serde(rename = "build")]
+    _build: String,
+    #[serde(rename = "developer")]
+    _developer: String,
+}
+#[derive(Deserialize)]
+struct GoEar {
+    eat_profile: String,
+    iat: i64,
+    eat_nonce: String,
+    #[serde(rename = "ear.verifier-id")]
+    _verifier: VerifierIdentity,
+    submods: std::collections::BTreeMap<String, Appraisal>,
+}
+
 /// The public key is independently pinned verifier authority, never token input.
 /// Time bounds and expectation belong to the local attempt, not the service.
 pub fn admit_result(
@@ -116,7 +182,7 @@ pub fn admit_result(
         return Err(AdmissionError::Limit);
     }
     let text = std::str::from_utf8(token).map_err(|_| AdmissionError::Malformed)?;
-    let parts: Vec<_> = text.split('.').collect();
+    let parts: Vec<_> = text.splitn(4, '.').collect();
     if parts.len() != 3 || parts[0].len() > 4096 {
         return Err(AdmissionError::Malformed);
     }
@@ -125,20 +191,32 @@ pub fn admit_result(
     signature::UnparsedPublicKey::new(&signature::ED25519, verifier_key)
         .verify(signed, &signature_bytes)
         .map_err(|_| AdmissionError::Signature)?;
+    let header_bytes = decode(parts[0])?;
+    crate::json::check(&header_bytes)?;
     let header: Value =
-        serde_json::from_slice(&decode(parts[0])?).map_err(|_| AdmissionError::Malformed)?;
-    if header["alg"] != "EdDSA" || header.get("crit").is_some() || header.get("b64").is_some() {
+        serde_json::from_slice(&header_bytes).map_err(|_| AdmissionError::Malformed)?;
+    if header["alg"] != "EdDSA"
+        || header.get("crit").is_some()
+        || ["b64", "jwk", "jku", "x5u", "x5c"]
+            .iter()
+            .any(|k| header.get(*k).is_some())
+    {
         return Err(AdmissionError::Unsupported);
     }
-    let claims: Value =
-        serde_json::from_slice(&decode(parts[1])?).map_err(|_| AdmissionError::Malformed)?;
+    let payload = decode(parts[1])?;
+    crate::json::check(&payload)?;
+    let claims: Value = serde_json::from_slice(&payload).map_err(|_| AdmissionError::Malformed)?;
     if claims["eat_profile"] != EAR_PROFILE {
+        return Err(AdmissionError::Unsupported);
+    }
+    let ear: GoEar = serde_json::from_slice(&payload).map_err(|_| AdmissionError::Malformed)?;
+    if ear.eat_profile != EAR_PROFILE {
         return Err(AdmissionError::Unsupported);
     }
     if decode(&expected.nonce)?.len() != 32 {
         return Err(AdmissionError::Unrelated);
     }
-    let iat = claims["iat"].as_i64().ok_or(AdmissionError::Malformed)?;
+    let iat = ear.iat;
     if observed_at < expected.not_before
         || observed_at > expected.not_after
         || expected.not_before > expected.not_after
@@ -148,41 +226,34 @@ pub fn admit_result(
     {
         return Err(AdmissionError::Time);
     }
-    if claims["eat_nonce"] != expected.nonce {
+    if ear.eat_nonce != expected.nonce {
         return Err(AdmissionError::Unrelated);
     }
-    let submods = claims["submods"]
-        .as_object()
-        .ok_or(AdmissionError::Malformed)?;
-    if submods.len() != 1 || !submods.contains_key("SEVSNP") {
+    if ear.submods.len() != 1 {
         return Err(AdmissionError::Unsupported);
     }
-    let app = &submods["SEVSNP"];
-    if !matches!(
-        app["ear.status"].as_str(),
-        Some("none" | "affirming" | "warning" | "contraindicated")
-    ) || !app["ear.trustworthiness-vector"].is_object()
-    {
-        return Err(AdmissionError::Malformed);
-    }
-    let association = &app["ear.veraison.annotated-evidence"]["confido-native-v4"];
+    let app = ear
+        .submods
+        .get("SEVSNP")
+        .ok_or(AdmissionError::Unsupported)?;
+    let association = &app.annotations.association;
     if expected.profile != expected.context.profile()
-        || association["context"] != serde_json::json!(expected.context)
-        || association["profile"] != expected.profile
+        || association.context.parse::<SnapshotContext>()? != expected.context
+        || association.profile != expected.profile
     {
         return Err(AdmissionError::Unsupported);
     }
-    for (key, want) in [
-        ("request_sha256", &expected.request_sha256),
-        ("evidence_sha256", &expected.evidence_sha256),
-        ("material_sha256", &expected.material_sha256),
-        ("model_sha256", &expected.model_sha256),
+    for (got, want) in [
+        (&association.request_sha256, &expected.request_sha256),
+        (&association.evidence_sha256, &expected.evidence_sha256),
+        (&association.material_sha256, &expected.material_sha256),
+        (&association.model_sha256, &expected.model_sha256),
     ] {
         if want.len() != 64
             || !want
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-            || association[key] != want.as_str()
+            || got != want
         {
             return Err(AdmissionError::Unrelated);
         }
@@ -210,7 +281,7 @@ mod tests {
             not_before: 10,
             not_after: 20,
         };
-        let claims = serde_json::json!({"eat_profile":EAR_PROFILE,"iat":15,"eat_nonce":e.nonce,"submods":{"SEVSNP":{"ear.status":status,"ear.trustworthiness-vector":{},"ear.veraison.annotated-evidence":{"confido-native-v4":{"context":CONTEXT,"profile":PRODUCER_PROFILE,"request_sha256":e.request_sha256,"evidence_sha256":e.evidence_sha256,"material_sha256":e.material_sha256,"model_sha256":e.model_sha256}}}}});
+        let claims = serde_json::json!({"eat_profile":EAR_PROFILE,"ear.verifier-id":{"build":"fixture","developer":"Confido"},"iat":15,"eat_nonce":e.nonce,"submods":{"SEVSNP":{"ear.status":status,"ear.trustworthiness-vector":{},"ear.veraison.annotated-evidence":{"confido-native-v4":{"context":CONTEXT,"profile":PRODUCER_PROFILE,"request_sha256":e.request_sha256,"evidence_sha256":e.evidence_sha256,"material_sha256":e.material_sha256,"model_sha256":e.model_sha256}}}}});
         let head = base64::encode_config(br#"{"alg":"EdDSA"}"#, base64::URL_SAFE_NO_PAD);
         let body = base64::encode_config(
             serde_json::to_vec(&claims).unwrap(),
@@ -327,7 +398,7 @@ mod contract_tests {
             not_before: 10,
             not_after: 20,
         };
-        let claims = serde_json::json!({"eat_profile":EAR_PROFILE,"iat":15,"eat_nonce":e.nonce,"submods":{"SEVSNP":{"ear.status":"none","ear.trustworthiness-vector":{},"ear.veraison.annotated-evidence":{"confido-native-v4":{"context":CONTEXT,"profile":PRODUCER_PROFILE,"request_sha256":e.request_sha256,"evidence_sha256":e.evidence_sha256,"material_sha256":e.material_sha256,"model_sha256":e.model_sha256}}}}});
+        let claims = serde_json::json!({"eat_profile":EAR_PROFILE,"ear.verifier-id":{"build":"fixture","developer":"Confido"},"iat":15,"eat_nonce":e.nonce,"submods":{"SEVSNP":{"ear.status":"none","ear.trustworthiness-vector":{},"ear.veraison.annotated-evidence":{"confido-native-v4":{"context":CONTEXT,"profile":PRODUCER_PROFILE,"request_sha256":e.request_sha256,"evidence_sha256":e.evidence_sha256,"material_sha256":e.material_sha256,"model_sha256":e.model_sha256}}}}});
         let mut stronger = e.clone();
         stronger.context = SnapshotContext::Measured;
         stronger.profile = MEASURED_PROFILE.into();
@@ -338,6 +409,10 @@ mod contract_tests {
         );
         for variant in [
             "nonce",
+            "dimension",
+            "vector_type",
+            "claim_range",
+            "verifier",
             "material_sha256",
             "model_sha256",
             "evidence_sha256",
@@ -345,6 +420,16 @@ mod contract_tests {
             "profile",
         ] {
             let token = signed(claims.clone(), |c| match variant {
+                "dimension" => {
+                    c["submods"]["SEVSNP"]["ear.trustworthiness-vector"]["future"] = 1.into()
+                }
+                "vector_type" => {
+                    c["submods"]["SEVSNP"]["ear.trustworthiness-vector"]["hardware"] = true.into()
+                }
+                "claim_range" => {
+                    c["submods"]["SEVSNP"]["ear.trustworthiness-vector"]["hardware"] = 128.into()
+                }
+                "verifier" => c["ear.verifier-id"]["build"] = 1.into(),
                 "nonce" => c["eat_nonce"] = Value::String("another challenge".into()),
                 "child" => {
                     let app = c["submods"]["SEVSNP"].clone();

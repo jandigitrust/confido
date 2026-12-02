@@ -1,9 +1,9 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "maturity": "experimental",
   "context": "snp-platform-challenge/1",
   "request_version": 3,
-  "c_abi_version": 2,
+  "c_abi_version": 3,
   "veraison_revision": "9648cd9649df6283ad7eba3fbde11960620d2aac",
   "links": [
     {
@@ -108,7 +108,7 @@
   "environmental_assumptions": [
     "Correct current verifier clock and independently approved operator material/model/signing key.",
     "Caller supplies an independent unpredictable 64-byte nonce and applies its own freshness/replay policy.",
-    "Linux amd64/glibc; temporary loopback bind allowed by VTS Init; no socket is served.",
+    "Qualified native target: Linux amd64/glibc. Embedded VTS requires no listening socket.",
     "Embedding application configures upstream logging before concurrent engines. C ABI requires runtime_init; CLI initializes explicitly.",
     "Snapshot configuration schema2 authorizes the HCL platform baseline and ARK independently; test ARKs must never be enrolled as production roots.",
     "Snapshot caller supplies and retains an independent 32-byte nonce and a local attempt/clock window. No quote freshness for an underlying SNP report is inferred.",
@@ -119,13 +119,38 @@
     "No AK creation/residence proof, historical-time replay or deployed browser mTLS/CORS qualification.",
     "Other collector builds and hardware beyond the recorded and isolated JAN Genoa cases require separate qualification."
   ],
-  "sdk_version": "0.3.0-alpha.2",
+  "sdk_version": "0.3.0-alpha.3",
   "contexts": [
     {
       "context": "snp-platform-challenge/1",
       "request_version": 3,
       "configuration_version": 1,
-      "status": "implemented"
+      "status": "implemented",
+      "model": "snp-baseline/1",
+      "profile": "application/vnd.veraison.tsm-report+json",
+      "policy_module": "standalone",
+      "providers": [
+        "snp_signature_chain",
+        "launch_reference",
+        "caller_challenge",
+        "fixed_opa",
+        "signed_ear"
+      ],
+      "unsupported": [
+        "workload_tls",
+        "protected_ak",
+        "revocation",
+        "distributed_currentness",
+        "whole_system_software",
+        "gpu"
+      ],
+      "producer_wire": "TSM JSON",
+      "assumptions": [
+        "approved independent CoRIM and model",
+        "trusted verifier clock and result key",
+        "caller challenge window"
+      ],
+      "qualification": "upstream signed SNP fixture"
     },
     {
       "context": "attested-snapshot/1",
@@ -134,7 +159,35 @@
       "configuration_version": 2,
       "status": "implemented",
       "measurement_method": "enrolled PCR10 plus exact canonical IMA snapshot; no replay",
-      "model": "snapshot-baseline/1"
+      "model": "snapshot-baseline/1",
+      "policy_module": "enrolled",
+      "providers": [
+        "snp_signature_chain",
+        "launch_reference",
+        "caller_challenge",
+        "fixed_opa",
+        "signed_ear",
+        "hcl_ak",
+        "quote_signature",
+        "enrolled_pcr10",
+        "ima_transcript"
+      ],
+      "unsupported": [
+        "workload_tls",
+        "protected_ak",
+        "revocation",
+        "distributed_currentness",
+        "whole_system_software",
+        "gpu"
+      ],
+      "producer_wire": "JAN/Evidence wire-v1",
+      "assumptions": [
+        "approved independent CoRIM and model",
+        "trusted verifier clock and result key",
+        "caller challenge window",
+        "approved HCL metadata creator and collector visibility"
+      ],
+      "qualification": "bounded enrolled fixture"
     },
     {
       "context": "attested-snapshot/2",
@@ -143,7 +196,37 @@
       "request_version": 4,
       "model": "snapshot-baseline/2",
       "status": "implemented",
-      "measurement_method": "enrolled SHA256 PCR10, kernel SHA256 boot aggregate over PCR0..9, exact ordered canonical ima-ng manifest, 40-hex ASCII template digest field"
+      "measurement_method": "enrolled SHA256 PCR10, kernel SHA256 boot aggregate over PCR0..9, exact ordered canonical ima-ng manifest, 40-hex ASCII template digest field",
+      "policy_module": "measured",
+      "providers": [
+        "snp_signature_chain",
+        "launch_reference",
+        "caller_challenge",
+        "fixed_opa",
+        "signed_ear",
+        "hcl_ak",
+        "quote_signature",
+        "enrolled_pcr10",
+        "ima_transcript",
+        "boot_aggregate",
+        "exact_manifest"
+      ],
+      "unsupported": [
+        "workload_tls",
+        "protected_ak",
+        "revocation",
+        "distributed_currentness",
+        "whole_system_software",
+        "gpu"
+      ],
+      "producer_wire": "JAN/Evidence wire-v1",
+      "assumptions": [
+        "approved independent CoRIM and model",
+        "trusted verifier clock and result key",
+        "caller challenge window",
+        "approved HCL metadata creator and collector visibility"
+      ],
+      "qualification": "archived JAN/Genoa"
     },
     {
       "context": "attested-snapshot/3",
@@ -152,7 +235,40 @@
       "configuration_version": 4,
       "request_version": 4,
       "status": "implemented",
-      "measurement_method": "Independent enrolled PCR10, boot aggregate, exact ordered manifest and every SHA256 ima-ng event extended from zero to quoted PCR10. VCEK correspondence and committed firmware required."
+      "measurement_method": "Independent enrolled PCR10, boot aggregate, exact ordered manifest and every SHA256 ima-ng event extended from zero to quoted PCR10. VCEK correspondence and committed firmware required.",
+      "policy_module": "strict",
+      "providers": [
+        "snp_signature_chain",
+        "launch_reference",
+        "caller_challenge",
+        "fixed_opa",
+        "signed_ear",
+        "hcl_ak",
+        "quote_signature",
+        "enrolled_pcr10",
+        "ima_transcript",
+        "boot_aggregate",
+        "exact_manifest",
+        "ima_content_replay",
+        "vcek_correspondence"
+      ],
+      "unsupported": [
+        "workload_tls",
+        "protected_ak",
+        "revocation",
+        "distributed_currentness",
+        "whole_system_software",
+        "gpu"
+      ],
+      "producer_wire": "JAN/Evidence wire-v1",
+      "assumptions": [
+        "approved independent CoRIM and model",
+        "trusted verifier clock and result key",
+        "caller challenge window",
+        "approved HCL metadata creator and collector visibility",
+        "cold boot PCR10 zero"
+      ],
+      "qualification": "archived JAN/Genoa"
     }
   ],
   "snapshot_links": [
@@ -240,5 +356,56 @@
       "owner": "native measurement provider, go-sev-guest verify/validate, CoMID and OPA",
       "consequence": "Requires boot aggregate, exact ordered manifest and enrolled PCR10 plus template content integrity, complete SHA256 replay from zero and authenticated VCEK HWID/reported TCB correspondence. Rejects masked identity, provisional firmware and ambiguous names."
     }
-  ]
+  ],
+  "ear": {
+    "profile": "tag:github.com,2023:veraison/ear",
+    "generation": "go-ear-dotted/1",
+    "alg": "EdDSA",
+    "key": "operator-approved Ed25519",
+    "submodule": "SEVSNP"
+  },
+  "invocation_errors": [
+    "invalid_input",
+    "invalid_context",
+    "invalid_policy",
+    "invalid_configuration",
+    "invalid_material",
+    "unsupported_profile",
+    "unsupported_version",
+    "unsupported_provider",
+    "not_initialized",
+    "closed",
+    "capacity",
+    "deadline",
+    "cancelled",
+    "resource_limit",
+    "unauthorized",
+    "transport",
+    "internal"
+  ],
+  "bounds": {
+    "max_bytes": 16777216,
+    "engine_default_concurrency": 16,
+    "service_default_concurrency": 4,
+    "max_concurrency": 256,
+    "default_budget_ms": 30000,
+    "max_budget_ms": 120000,
+    "queue_length": 0
+  },
+  "deployment": {
+    "selection": "one immutable engine per deployment",
+    "service": "Confido synchronous mTLS JSON /v{request_version}/appraise",
+    "material": "operator-approved unsigned offline CoRIM",
+    "namespace": "native/SEVSNP",
+    "rotation": "new engine and independently approved verifier key per new attempt"
+  },
+  "next_stage": {
+    "protected_ak": "docs/proposals/protected-ak-design.md",
+    "workload_tls": "docs/proposals/workload-tls-design.md",
+    "revocation": "authorized current AMD collateral and withdrawal semantics",
+    "distributed_currentness": "authorized publisher-to-subject mapping, pinned retrieval and withdrawal",
+    "whole_system_software": "qualified collector coverage and independent complete baselines",
+    "gpu": "authenticated producer evidence and authorized component endorsements",
+    "layered_models": "separate model authority and resolution protocol"
+  }
 }

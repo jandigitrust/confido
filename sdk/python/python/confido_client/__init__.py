@@ -5,6 +5,8 @@ import ctypes
 import weakref
 import json
 import time
+import itertools
+from functools import lru_cache
 from urllib.parse import urlsplit
 from ._native import snapshot_profile, build_info as _info, admit_result as _admit, snapshot_request_from_wire as _request, prepare_expectation as _prepare, __version__
 
@@ -18,43 +20,65 @@ def admit_result(token, verifier_key, expectation, observed_at=None):
     return json.loads(_admit(token, verifier_key, json.dumps(expectation), int(time.time()) if observed_at is None else observed_at))
 
 
+ERROR_KINDS = ('invalid_input', 'invalid_context', 'invalid_policy', 'invalid_configuration', 'invalid_material', 'unsupported_profile', 'unsupported_version', 'unsupported_provider', 'not_initialized', 'closed', 'capacity', 'deadline', 'cancelled', 'resource_limit', 'unauthorized', 'transport', 'internal')
+class InvocationError(ValueError):
+    def __init__(self, kind):
+        self.kind = kind if kind in ERROR_KINDS else "internal"
+        super().__init__("appraisal invocation failed: " + self.kind)
+
+def _status(code):
+    if code:
+        raise InvocationError(ERROR_KINDS[code-1] if 1 <= code <= len(ERROR_KINDS) else "internal")
+
+@lru_cache(maxsize=None)
+def _runtime(path):
+    return ctypes.CDLL(path)
+
 class NativeEngine:
-    """In-process Go C ABI 2. Library remains loaded for the process lifetime."""
-    _runtimes = []
+    """In-process Go C ABI 3. Library remains loaded for the process lifetime."""
+    _attempts = itertools.count(1)
 
     def __init__(self, library_path, configuration):
         self._handle = 0
-        self._lib = lib = ctypes.CDLL(str(library_path))
-        self._runtimes.append(lib)
+        self._lib = lib = _runtime(str(library_path))
         ptr, size = ctypes.c_void_p, ctypes.c_size_t
         lib.confido_abi_version.restype = ctypes.c_uint32
-        lib.confido_v2_runtime_init.restype = ctypes.c_uint32
-        lib.confido_v2_engine_new.argtypes = [ptr, size]
-        lib.confido_v2_engine_new.restype = ctypes.c_uint64
-        lib.confido_v2_engine_verify.argtypes = [ctypes.c_uint64, ptr, size, ctypes.POINTER(ptr), ctypes.POINTER(size)]
-        lib.confido_v2_engine_verify.restype = ctypes.c_uint32
-        lib.confido_v2_buffer_free.argtypes = [ptr]
-        lib.confido_v2_engine_close.argtypes = [ctypes.c_uint64]
-        if lib.confido_abi_version() != 2 or lib.confido_v2_runtime_init() != 0:
-            raise ValueError("unsupported native runtime")
+        if lib.confido_abi_version() != 3:
+            raise InvocationError("unsupported_version")
+        lib.confido_v3_runtime_init.restype = ctypes.c_uint32
+        lib.confido_v3_engine_new.argtypes = [ptr, size, ctypes.POINTER(ctypes.c_uint64)]
+        lib.confido_v3_engine_new.restype = ctypes.c_uint32
+        lib.confido_v3_engine_verify.argtypes = [ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint32, ptr, size, ctypes.POINTER(ptr), ctypes.POINTER(size)]
+        lib.confido_v3_engine_verify.restype = ctypes.c_uint32
+        lib.confido_v3_buffer_free.argtypes = [ptr]
+        lib.confido_v3_engine_close.argtypes = [ctypes.c_uint64]
+        lib.confido_v3_engine_cancel.argtypes = [ctypes.c_uint64, ctypes.c_uint64]
+        _status(lib.confido_v3_runtime_init())
         if len(configuration) > MAX_BYTES:
             raise ValueError("configuration size limit")
-        self._handle = lib.confido_v2_engine_new(configuration, len(configuration))
-        if not self._handle:
-            raise ValueError("native admission failed")
-        self._finalizer = weakref.finalize(self, lib.confido_v2_engine_close, self._handle)
+        handle = ctypes.c_uint64()
+        _status(lib.confido_v3_engine_new(configuration, len(configuration), ctypes.byref(handle)))
+        self._handle = handle.value
+        self._finalizer = weakref.finalize(self, lib.confido_v3_engine_close, self._handle)
 
-    def appraise(self, request, verifier_key, expectation):
+    def cancel(self, attempt_id):
+        _status(self._lib.confido_v3_engine_cancel(self._handle, attempt_id))
+
+    def appraise(self, request, verifier_key, expectation, *, attempt_id=None, budget_ms=30000):
+        attempt_id = next(self._attempts) if attempt_id is None else attempt_id
+        if not 0 < attempt_id < 2**64 or not 0 < budget_ms <= 120000:
+            raise InvocationError("invalid_input")
         if len(request) > MAX_BYTES or hashlib.sha256(request).hexdigest() != expectation["request_sha256"]:
             raise ValueError("request size or identity mismatch")
         out, length = ctypes.c_void_p(), ctypes.c_size_t()
-        code = self._lib.confido_v2_engine_verify(self._handle, request, len(request), ctypes.byref(out), ctypes.byref(length))
+        code = self._lib.confido_v3_engine_verify(self._handle, attempt_id, budget_ms, request, len(request), ctypes.byref(out), ctypes.byref(length))
         try:
-            if code != 0 or not out.value or length.value > MAX_BYTES:
-                raise ValueError("native invocation failed")
+            _status(code)
+            if not out.value or length.value > MAX_BYTES:
+                raise InvocationError("internal")
             token = ctypes.string_at(out, length.value)
         finally:
-            self._lib.confido_v2_buffer_free(out)
+            self._lib.confido_v3_buffer_free(out)
         return admit_result(token, verifier_key, expectation)
 
     def close(self):
@@ -75,17 +99,37 @@ def appraise_remote(client, endpoint, request, verifier_key, expectation):
         raise ValueError("explicit HTTPS verifier endpoint required")
     if len(request) > MAX_BYTES or hashlib.sha256(request).hexdigest() != expectation["request_sha256"]:
         raise ValueError("request size or identity mismatch")
-    with client.stream("POST", endpoint, content=request, headers={"Content-Type": "application/json"}, follow_redirects=False) as response:
-        response.raise_for_status()
-        token = bytearray()
-        for part in response.iter_bytes():
-            if len(token) + len(part) > MAX_BYTES:
-                raise ValueError("response size limit")
-            token.extend(part)
-    return admit_result(bytes(token), verifier_key, expectation)
+    token = _post(client, endpoint, content=request, headers={"Content-Type": "application/json"})
+    return admit_result(token, verifier_key, expectation)
+
+def _post(client, endpoint, **kwargs):
+    import httpx
+    end = time.monotonic() + 30
+    try:
+        with client.stream("POST", endpoint, follow_redirects=False, timeout=30, **kwargs) as response:
+            success = response.is_success
+            limit = MAX_BYTES if success else 4096
+            body = bytearray()
+            for chunk in response.iter_bytes():
+                if time.monotonic() >= end:
+                    raise InvocationError("deadline")
+                if len(chunk) > limit - len(body):
+                    raise InvocationError("resource_limit")
+                body.extend(chunk)
+            if not success:
+                try:
+                    kind = json.loads(body)["kind"]
+                except (ValueError, KeyError, TypeError):
+                    kind = "transport"
+                raise InvocationError(kind if kind in ERROR_KINDS else "transport")
+            return bytes(body)
+    except httpx.TimeoutException:
+        raise InvocationError("deadline") from None
+    except httpx.HTTPError:
+        raise InvocationError("transport") from None
 
 
-__all__ = ["collect_snapshot", "snapshot_profile", "NativeEngine", "appraise_remote", "admit_result", "build_info", "snapshot_request_from_wire", "prepare_expectation", "__version__"]
+__all__ = ["InvocationError", "collect_snapshot", "snapshot_profile", "NativeEngine", "appraise_remote", "admit_result", "build_info", "snapshot_request_from_wire", "prepare_expectation", "__version__"]
 
 
 def snapshot_request_from_wire(context, response, certificate_table, nonce, material_sha256, model_sha256):
@@ -111,13 +155,6 @@ def collect_snapshot(context, client, endpoint, certificate_table, nonce, materi
     url = urlsplit(endpoint)
     if url.scheme != "https" or url.username or url.password or url.fragment or len(nonce) != 32:
         raise ValueError("invalid producer endpoint or challenge")
-    with client.stream("POST", endpoint, json={"nonce": base64.b64encode(nonce).decode("ascii")},
-                       follow_redirects=False) as response:
-        response.raise_for_status()
-        wire = bytearray()
-        for chunk in response.iter_bytes():
-            if len(wire) + len(chunk) > MAX_BYTES:
-                raise ValueError("producer response size limit")
-            wire.extend(chunk)
+    wire = _post(client, endpoint, json={"nonce": base64.b64encode(nonce).decode("ascii")})
     return snapshot_request_from_wire(context, bytes(wire), certificate_table, nonce,
                                       material_sha256, model_sha256)
