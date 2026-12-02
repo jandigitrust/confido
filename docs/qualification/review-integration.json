@@ -1,0 +1,809 @@
+{
+  "schema_version": 1,
+  "qualified_source": "9f88bed3ef5ae469b46245d33df3c3bf3747d145",
+  "reviewed_baseline": "184d02f2a51650dd42ccfd80333f8754de79b5ae",
+  "release_manifest": "review-release-manifest.json",
+  "source_scopes": {
+    "runtime": "c3d73c788ee380c615386502e3597f7911ec07b5413f5a0405c4dd13d84d5e4d",
+    "harness": "1dcf60346c710b660ebde8e710c9ac08fd5f18ec773c601aaa812e77b2f9d4ba",
+    "core": "62af507cee78d446a3e77c759f4a5807775fcd8461541eef41cb428880561c6b",
+    "client": "7de9ab06339c4d1007fd3815b9b6bf508e48bcca635c61798872090eb38599e2",
+    "python": "a5eafc5f744e6be0e74fdba8e2dd7fde36676c6503327e7d1e6060871233c326",
+    "wasm": "f020495e82bf3bc0affc7e55cffb5e761931cbe117bfc22b12e13610ae68771e",
+    "cli": "68738b3817a2f374d9e9f009a2a624af2e08efa12c272c78f8863eb5bfa22598"
+  },
+  "veraison_base": "9648cd9649df6283ad7eba3fbde11960620d2aac",
+  "environment": {
+    "go": "go version go1.26.11 linux/amd64",
+    "rust": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "node": "v24.23.0",
+    "native_target": "Linux/x86_64",
+    "libc": [
+      "glibc",
+      "2.35"
+    ]
+  },
+  "checks": {
+    "go_race_passes": [
+      "TestUniqueContractMembers",
+      "TestGoldenRequestBytes",
+      "TestAttemptIdentityLifetimeAndBound",
+      "TestAttemptCancellationAndPublication",
+      "TestDeadlineDuringPublication",
+      "TestConcurrentCloseDrainsBeforeEveryReturn",
+      "TestSignatureAndShape/signature",
+      "TestSignatureAndShape/short_report",
+      "TestSignatureAndShape/missing_collateral",
+      "TestSignatureAndShape",
+      "TestNativeMaterialQueries/wrong_anchor",
+      "TestNativeMaterialQueries/wrong_subject",
+      "TestNativeMaterialQueries/wrong_reference",
+      "TestNativeMaterialQueries/missing_reference",
+      "TestNativeMaterialQueries/expired",
+      "TestNativeMaterialQueries/not_yet_valid",
+      "TestNativeMaterialQueries",
+      "TestMaterialAdmissionAndServiceFailure",
+      "TestPolicyEngineFailure",
+      "TestResultAssociationAndSignerFailures/failure",
+      "TestResultAssociationAndSignerFailures/signature",
+      "TestResultAssociationAndSignerFailures/nonce",
+      "TestResultAssociationAndSignerFailures/association",
+      "TestResultAssociationAndSignerFailures/material_hash",
+      "TestResultAssociationAndSignerFailures/child",
+      "TestResultAssociationAndSignerFailures",
+      "TestConcurrentMaterialIsolation",
+      "TestBadSignerAdmissionAndClosedEngine",
+      "TestRegisteredProfileAdmission/bad-ta-no-vendor",
+      "TestRegisteredProfileAdmission/bad-ta-no-model",
+      "TestRegisteredProfileAdmission/bad-refval-no-key",
+      "TestRegisteredProfileAdmission/bad-refval-key",
+      "TestRegisteredProfileAdmission",
+      "TestRealSNP",
+      "TestPolicyAndIsolation",
+      "TestUnsupportedContexts",
+      "TestModelRestrictions/guest_svn",
+      "TestModelRestrictions/vmpl",
+      "TestModelRestrictions/debug",
+      "TestModelRestrictions/migration",
+      "TestModelRestrictions/verified",
+      "TestModelRestrictions/missing_debug",
+      "TestModelRestrictions/missing_migration",
+      "TestModelRestrictions",
+      "TestFixedSelections",
+      "TestGenoaHardware/attested-snapshot/2",
+      "TestGenoaHardware/attested-snapshot/3",
+      "TestGenoaHardware",
+      "TestHTTPContract",
+      "TestHTTPBodyReadDeadline",
+      "TestInstalledLibrary",
+      "TestMeasuredReferenceAdmission/attested-snapshot/2/valid",
+      "TestMeasuredReferenceAdmission/attested-snapshot/2/missing_floor",
+      "TestMeasuredReferenceAdmission/attested-snapshot/2/duplicate_floor",
+      "TestMeasuredReferenceAdmission/attested-snapshot/2/ambiguous_snapshot",
+      "TestMeasuredReferenceAdmission/attested-snapshot/2",
+      "TestMeasuredReferenceAdmission/attested-snapshot/3/valid",
+      "TestMeasuredReferenceAdmission/attested-snapshot/3/missing_floor",
+      "TestMeasuredReferenceAdmission/attested-snapshot/3/duplicate_floor",
+      "TestMeasuredReferenceAdmission/attested-snapshot/3/ambiguous_snapshot",
+      "TestMeasuredReferenceAdmission/attested-snapshot/3",
+      "TestMeasuredReferenceAdmission",
+      "TestCompositeReferenceAdmission/valid",
+      "TestCompositeReferenceAdmission/minimal",
+      "TestCompositeReferenceAdmission/missing-tcb",
+      "TestCompositeReferenceAdmission/duplicate-key",
+      "TestCompositeReferenceAdmission/duplicate-environment",
+      "TestCompositeReferenceAdmission/missing-log",
+      "TestCompositeReferenceAdmission/wrong-algorithm",
+      "TestCompositeReferenceAdmission/mask",
+      "TestCompositeReferenceAdmission/noncanonical",
+      "TestCompositeReferenceAdmission/hash-conflict",
+      "TestCompositeReferenceAdmission/unknown-class",
+      "TestCompositeReferenceAdmission/contradictory-platform",
+      "TestCompositeReferenceAdmission/missing-platform",
+      "TestCompositeReferenceAdmission/mixed-profile",
+      "TestCompositeReferenceAdmission",
+      "TestIMAReferenceVector",
+      "TestStrictContentReplay/positive",
+      "TestStrictContentReplay/payload",
+      "TestStrictContentReplay/display",
+      "TestStrictContentReplay/filename",
+      "TestStrictContentReplay/violation",
+      "TestStrictContentReplay/ambiguous_name",
+      "TestStrictContentReplay/basename",
+      "TestStrictContentReplay/missing",
+      "TestStrictContentReplay/extra",
+      "TestStrictContentReplay/duplicate",
+      "TestStrictContentReplay/order",
+      "TestStrictContentReplay/target",
+      "TestStrictContentReplay/initial",
+      "TestStrictContentReplay",
+      "TestStrictIntegrity/hwid",
+      "TestStrictIntegrity/masked",
+      "TestStrictIntegrity/lower",
+      "TestStrictIntegrity/higher",
+      "TestStrictIntegrity/missing",
+      "TestStrictIntegrity/malformed",
+      "TestStrictIntegrity/provisional",
+      "TestStrictIntegrity/wrong_bank",
+      "TestStrictIntegrity/algorithm",
+      "TestStrictIntegrity/template",
+      "TestStrictIntegrity/truncated",
+      "TestStrictIntegrity/minimum_tcb",
+      "TestStrictIntegrity",
+      "TestLateCancellationAndSafeDiagnostics",
+      "TestRuntimeInitializationRequired",
+      "TestDownstreamGoConsumer",
+      "TestInstalledService",
+      "TestSnapshotRustAdmission",
+      "TestSnapshotNativeAndRemoteConsumers",
+      "TestAttestedSnapshot/hcl",
+      "TestAttestedSnapshot/report_key",
+      "TestAttestedSnapshot/report_signature",
+      "TestAttestedSnapshot/signature",
+      "TestAttestedSnapshot/certificate",
+      "TestAttestedSnapshot/log",
+      "TestAttestedSnapshot/pcr",
+      "TestAttestedSnapshot/nonce",
+      "TestAttestedSnapshot/material",
+      "TestAttestedSnapshot/model",
+      "TestAttestedSnapshot",
+      "TestSnapshotReferenceAppraisal",
+      "TestSnapshotConcurrent",
+      "TestMeasuredSnapshot/positive",
+      "TestMeasuredSnapshot/boot_pcr",
+      "TestMeasuredSnapshot/absent",
+      "TestMeasuredSnapshot/ambiguous",
+      "TestMeasuredSnapshot/missing_suffix",
+      "TestMeasuredSnapshot/extra_duplicate",
+      "TestMeasuredSnapshot/order",
+      "TestMeasuredSnapshot/content",
+      "TestMeasuredSnapshot",
+      "TestMeasuredUnsupportedEncoding/sha1_file",
+      "TestMeasuredUnsupportedEncoding/sha1_bank",
+      "TestMeasuredUnsupportedEncoding/padding",
+      "TestMeasuredUnsupportedEncoding"
+    ],
+    "go_failures": [],
+    "go_skips": [],
+    "rust_core": 5,
+    "rust_client": 1,
+    "installed_python": 6,
+    "packaging": 23,
+    "schema_examples": 8,
+    "listener_bind_denied": true,
+    "inet_unix_bind_calls": 0,
+    "wheel_rebuild_identical": true,
+    "outside_checkout_import": true,
+    "release_gate_publish": false,
+    "extensions": [
+      "chromium",
+      "firefox",
+      "safari"
+    ],
+    "pure_move_commit": "dbaa5d4",
+    "exact_moves": 92
+  },
+  "baseline_comparisons": {
+    "2": {
+      "baseline_run_sha256": "9884a718d2a002000f07859cc788258ceb7b6d5537258303319d223c2292f784",
+      "current_run_sha256": "63f3629946fe4b24abea7899d8616318cf1ec8cd31c43cbeec1f2780d38432ff",
+      "matched_fields": 45,
+      "fields": [
+        "native_status",
+        "rust_admitted",
+        "authenticated_measurement",
+        "material_sha256",
+        "model_sha256",
+        "measurement",
+        "replay",
+        "vcek_correspondence",
+        "result",
+        "invocation_error"
+      ],
+      "rendered_policy_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+      "policy_bytes_match_baseline_pin": true
+    },
+    "3": {
+      "baseline_run_sha256": "3cb53987e55f27a33b34776ad531a7f61e0bcd82ae558b5150f4fa76741e2c17",
+      "current_run_sha256": "6561d8f6441a9309c816280c2afed7c3b709e991f74703779aa362f255b87d46",
+      "matched_fields": 45,
+      "fields": [
+        "native_status",
+        "rust_admitted",
+        "authenticated_measurement",
+        "material_sha256",
+        "model_sha256",
+        "measurement",
+        "replay",
+        "vcek_correspondence",
+        "result",
+        "invocation_error"
+      ],
+      "rendered_policy_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e",
+      "policy_bytes_match_baseline_pin": true
+    }
+  },
+  "hardware": {
+    "2": {
+      "archived": [
+        {
+          "case": "signature",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "wrong_context",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "wrong_selection",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "expired",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "unrelated_challenge",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "consumer": "appraise-native",
+          "context": "attested-snapshot/2",
+          "ear_sha256": "20037b0677afaac3058e6cbabf3bf72cf8dd8948dedad633c11b964ea7aee318",
+          "issued_at": 1796196091,
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "measurement": {
+            "boot": "match",
+            "exact": true,
+            "expected": 45,
+            "observed": 45
+          },
+          "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+          "native_status": "affirming",
+          "nonce_sha256": "df45a60763b45b9c13903bcc2c1309afe55eee89b65c6b5d8345706f0ead7c31",
+          "not_after": 1796196151,
+          "not_before": 1796196086,
+          "replay": {
+            "method": "",
+            "bank": "",
+            "initial": "",
+            "processed": 0,
+            "match": false,
+            "status": ""
+          },
+          "request_sha256": "802598732a430705df0078ae6184281d4b87bf93b1d4dd6d18cc96890d6c5420",
+          "rust_admitted": true,
+          "source": "recorded",
+          "vcek_correspondence": false,
+          "verifier_public_key_sha256": "5c8f9b8a921680d2c94191f2c3c7dae953c769dd60651720a542d3b2a0e6d06b",
+          "wire_sha256": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8"
+        },
+        {
+          "consumer": "appraise-remote",
+          "context": "attested-snapshot/2",
+          "ear_sha256": "2ef65069dd58d5ff0eadf54d1d354e224639d53d29c0c3c4970937ef28115d70",
+          "issued_at": 1796196091,
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "measurement": {
+            "boot": "match",
+            "exact": true,
+            "expected": 45,
+            "observed": 45
+          },
+          "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+          "native_status": "affirming",
+          "nonce_sha256": "df45a60763b45b9c13903bcc2c1309afe55eee89b65c6b5d8345706f0ead7c31",
+          "not_after": 1796196151,
+          "not_before": 1796196086,
+          "replay": {
+            "method": "",
+            "bank": "",
+            "initial": "",
+            "processed": 0,
+            "match": false,
+            "status": ""
+          },
+          "request_sha256": "802598732a430705df0078ae6184281d4b87bf93b1d4dd6d18cc96890d6c5420",
+          "rust_admitted": true,
+          "source": "recorded",
+          "vcek_correspondence": false,
+          "verifier_public_key_sha256": "5c8f9b8a921680d2c94191f2c3c7dae953c769dd60651720a542d3b2a0e6d06b",
+          "wire_sha256": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8"
+        },
+        {
+          "context": "attested-snapshot/2",
+          "live_collector": false,
+          "sdk_outcomes": {
+            "python": {
+              "context": "attested-snapshot/2",
+              "mtls": "affirming",
+              "native": "affirming",
+              "negative": "contraindicated",
+              "request_sha256": "802598732a430705df0078ae6184281d4b87bf93b1d4dd6d18cc96890d6c5420"
+            },
+            "rust": {
+              "mtls": "affirming",
+              "native": "affirming",
+              "request_sha256": "802598732a430705df0078ae6184281d4b87bf93b1d4dd6d18cc96890d6c5420"
+            },
+            "wasm": {
+              "context": "attested-snapshot/2",
+              "mtls": "affirming",
+              "negative": "contraindicated",
+              "request_sha256": "802598732a430705df0078ae6184281d4b87bf93b1d4dd6d18cc96890d6c5420"
+            }
+          },
+          "source": "recorded"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "nonce",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "b2e8c9c5cd36e9f389b1395caa8127e6d106b3fa1aa55c13b084be2df12ab7a7",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "certificate",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "d89b69f2bb8020772eb929efbdf568bd19791d0c29cc8e80c5ef241fa89b0416",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "ima",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "2564012e7defdb179fe5f8ee7a7022325dc8fa3f553fa2a69a6f6e141729eae9",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "pcr",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "b9021a05d02f49f4e66eeabcd9547b3562dc436d1379c7bf923d62f528062641",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "signature",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "e5b46c6b1699c9139fe83111cfccea7994ce67743e17ff84c9d60cee5b426c22",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": true,
+          "case": "wrong_reference",
+          "material_sha256": "ad75cf3f46a35c09856b674569d30a47b84a3d2922e5a9d5998ea3b052b3d1ce",
+          "native_status": "contraindicated",
+          "request_sha256": "10eba88ff44d2e9f85bbb580274e4beb28f671ffff206df08619c66c8ba871ad",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "case": "selection",
+          "invocation_error": "invalid_policy",
+          "source": "recorded mutation"
+        },
+        {
+          "case": "context",
+          "invocation_error": "unsupported_profile",
+          "source": "recorded mutation"
+        }
+      ],
+      "fresh": [
+        {
+          "consumer": "appraise-native",
+          "context": "attested-snapshot/2",
+          "ear_sha256": "ba04b4734b773118745361f0a00e82c3fd219aebc3741202c50c3f8cb786d2f7",
+          "issued_at": 1796196124,
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "measurement": {
+            "boot": "match",
+            "exact": true,
+            "expected": 45,
+            "observed": 45
+          },
+          "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+          "native_status": "affirming",
+          "nonce_sha256": "975fc6371e6539f734196ddf2ea260ece23574c5019ff6919f617db6fa7ab9d1",
+          "not_after": 1796196231,
+          "not_before": 1796196111,
+          "replay": {
+            "method": "",
+            "bank": "",
+            "initial": "",
+            "processed": 0,
+            "match": false,
+            "status": ""
+          },
+          "request_sha256": "3746a01bc9d0bcf9ecb6f61bcb6082454c9e8baba90863d0dc1c87745b1f3e13",
+          "rust_admitted": true,
+          "source": "fresh",
+          "vcek_correspondence": false,
+          "verifier_public_key_sha256": "7d82c9908a38801c589958aa2d1a48c1899266b7af36ee7f872ea4cf08b94702",
+          "wire_sha256": "88fe152e5c0cd075fe9f9751a999840cd920297276fd0b943b6f60a33e1e6886"
+        },
+        {
+          "consumer": "appraise-remote",
+          "context": "attested-snapshot/2",
+          "ear_sha256": "61706b4f1dc7b94458095c9645178c02b777d906321ba730012c3baee2defe06",
+          "issued_at": 1796196125,
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "measurement": {
+            "boot": "match",
+            "exact": true,
+            "expected": 45,
+            "observed": 45
+          },
+          "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+          "native_status": "affirming",
+          "nonce_sha256": "975fc6371e6539f734196ddf2ea260ece23574c5019ff6919f617db6fa7ab9d1",
+          "not_after": 1796196231,
+          "not_before": 1796196111,
+          "replay": {
+            "method": "",
+            "bank": "",
+            "initial": "",
+            "processed": 0,
+            "match": false,
+            "status": ""
+          },
+          "request_sha256": "3746a01bc9d0bcf9ecb6f61bcb6082454c9e8baba90863d0dc1c87745b1f3e13",
+          "rust_admitted": true,
+          "source": "fresh",
+          "vcek_correspondence": false,
+          "verifier_public_key_sha256": "7d82c9908a38801c589958aa2d1a48c1899266b7af36ee7f872ea4cf08b94702",
+          "wire_sha256": "88fe152e5c0cd075fe9f9751a999840cd920297276fd0b943b6f60a33e1e6886"
+        },
+        {
+          "context": "attested-snapshot/2",
+          "live_collector": true,
+          "sdk_outcomes": {
+            "python": {
+              "context": "attested-snapshot/2",
+              "mtls": "affirming",
+              "native": "affirming",
+              "negative": "contraindicated",
+              "request_sha256": "d1e14ca41e0bcdcefdf10b9991bc0af23057682904ec925076916e19d15dccc6"
+            },
+            "rust": {
+              "mtls": "affirming",
+              "native": "affirming",
+              "request_sha256": "9e4901567ae0121ba8b3415f69827799217e3c7317625007d475594244cc673a"
+            },
+            "wasm": {
+              "context": "attested-snapshot/2",
+              "mtls": "affirming",
+              "negative": "contraindicated",
+              "request_sha256": "5fa48b2e1a0011d815341e9eb2a5e5b62945317a4ac2e6d1a3c7011ae66a0fd9"
+            }
+          },
+          "source": "fresh"
+        },
+        {
+          "case": "recorded certificate with fresh quote",
+          "native_status": "contraindicated",
+          "rust_admitted": true,
+          "source": "fresh mutation"
+        }
+      ],
+      "collector_window_unix": [
+        1796196111,
+        1796196112
+      ]
+    },
+    "3": {
+      "archived": [
+        {
+          "case": "signature",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "wrong_context",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "wrong_selection",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "expired",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "unrelated_challenge",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "consumer": "appraise-native",
+          "context": "attested-snapshot/3",
+          "ear_sha256": "28e9b739c937c674ea05aec63b316c6e5f31eb97d6286f9c33f8ba9fe576835a",
+          "issued_at": 1796196096,
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "measurement": {
+            "boot": "match",
+            "exact": true,
+            "expected": 45,
+            "observed": 45
+          },
+          "model_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e",
+          "native_status": "affirming",
+          "nonce_sha256": "df45a60763b45b9c13903bcc2c1309afe55eee89b65c6b5d8345706f0ead7c31",
+          "not_after": 1796196156,
+          "not_before": 1796196091,
+          "replay": {
+            "method": "linux-ima-ng-le/1",
+            "bank": "sha256-pcr10",
+            "initial": "cold-boot-zero",
+            "processed": 45,
+            "match": true,
+            "status": "match"
+          },
+          "request_sha256": "cb4d74db16e0b3041c972fe5429ba71c6f077de2b5d64d225f84b8db3c9c86a8",
+          "rust_admitted": true,
+          "source": "recorded",
+          "vcek_correspondence": true,
+          "verifier_public_key_sha256": "0aa33a0e84d06004165cc1b2ba81e5a2570a74df073c376a95f8956813586d7f",
+          "wire_sha256": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8"
+        },
+        {
+          "consumer": "appraise-remote",
+          "context": "attested-snapshot/3",
+          "ear_sha256": "f1bb36307877060fe238dd9a7b7a89e23a9a495f4bb8ea25f2203abb12bdb8e9",
+          "issued_at": 1796196097,
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "measurement": {
+            "boot": "match",
+            "exact": true,
+            "expected": 45,
+            "observed": 45
+          },
+          "model_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e",
+          "native_status": "affirming",
+          "nonce_sha256": "df45a60763b45b9c13903bcc2c1309afe55eee89b65c6b5d8345706f0ead7c31",
+          "not_after": 1796196156,
+          "not_before": 1796196091,
+          "replay": {
+            "method": "linux-ima-ng-le/1",
+            "bank": "sha256-pcr10",
+            "initial": "cold-boot-zero",
+            "processed": 45,
+            "match": true,
+            "status": "match"
+          },
+          "request_sha256": "cb4d74db16e0b3041c972fe5429ba71c6f077de2b5d64d225f84b8db3c9c86a8",
+          "rust_admitted": true,
+          "source": "recorded",
+          "vcek_correspondence": true,
+          "verifier_public_key_sha256": "0aa33a0e84d06004165cc1b2ba81e5a2570a74df073c376a95f8956813586d7f",
+          "wire_sha256": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8"
+        },
+        {
+          "context": "attested-snapshot/3",
+          "live_collector": false,
+          "sdk_outcomes": {
+            "python": {
+              "context": "attested-snapshot/3",
+              "mtls": "affirming",
+              "native": "affirming",
+              "negative": "contraindicated",
+              "request_sha256": "cb4d74db16e0b3041c972fe5429ba71c6f077de2b5d64d225f84b8db3c9c86a8"
+            },
+            "rust": {
+              "mtls": "affirming",
+              "native": "affirming",
+              "request_sha256": "cb4d74db16e0b3041c972fe5429ba71c6f077de2b5d64d225f84b8db3c9c86a8"
+            },
+            "wasm": {
+              "context": "attested-snapshot/3",
+              "mtls": "affirming",
+              "negative": "contraindicated",
+              "request_sha256": "cb4d74db16e0b3041c972fe5429ba71c6f077de2b5d64d225f84b8db3c9c86a8"
+            }
+          },
+          "source": "recorded"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "nonce",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "20755fc7b231f5dfcbe5b99e0dfcddf9282bef9cbf79001ecd2b21e03151abe4",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "certificate",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "fbf66ef0acd72f229d60b18b2f51cea83517767929f52b274f9bd6a89aa139b9",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "ima",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "79e15d1d78c3cb808baf67b3a170fce4be7a282f75a0f69c75009edbe1dfb0cf",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "pcr",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "d2b095cf16e1028db0ae01a627e40363212af4511ff7b2b05c1020c5dfd903da",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "signature",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "32d536e239c4c768118ba3263417224a0034dbc1730b42ef1a0eed7cfb5de200",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": true,
+          "case": "wrong_reference",
+          "material_sha256": "ad75cf3f46a35c09856b674569d30a47b84a3d2922e5a9d5998ea3b052b3d1ce",
+          "native_status": "contraindicated",
+          "request_sha256": "d061be86c0663ae13e3da7e6f9b31a4e841d4f44d5c4a935ec1caca80366c2e6",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "case": "selection",
+          "invocation_error": "invalid_policy",
+          "source": "recorded mutation"
+        },
+        {
+          "case": "context",
+          "invocation_error": "unsupported_profile",
+          "source": "recorded mutation"
+        }
+      ],
+      "fresh": [
+        {
+          "consumer": "appraise-native",
+          "context": "attested-snapshot/3",
+          "ear_sha256": "e7ca2f5bd72a1663dd457ac4d4c26d468784dde8333029686ed29f565857f4a2",
+          "issued_at": 1796196142,
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "measurement": {
+            "boot": "match",
+            "exact": true,
+            "expected": 45,
+            "observed": 45
+          },
+          "model_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e",
+          "native_status": "affirming",
+          "nonce_sha256": "6d1260404a4d29bd9c2230d1a2ab03b971bcdaf990767fadbcb90795cc70bb28",
+          "not_after": 1796196254,
+          "not_before": 1796196134,
+          "replay": {
+            "method": "linux-ima-ng-le/1",
+            "bank": "sha256-pcr10",
+            "initial": "cold-boot-zero",
+            "processed": 45,
+            "match": true,
+            "status": "match"
+          },
+          "request_sha256": "4642de716d08d412e781827654d49644115076b6b7771f87785fe9329755a24d",
+          "rust_admitted": true,
+          "source": "fresh",
+          "vcek_correspondence": true,
+          "verifier_public_key_sha256": "f886cbb6df301741eadf287d51abf35cfc43a63a59f4794df71f09106fca3e59",
+          "wire_sha256": "0b1c3b86d9c9320c79bdefaf00daa89a187d81fe5c793bd526fb57da4f2d07a9"
+        },
+        {
+          "consumer": "appraise-remote",
+          "context": "attested-snapshot/3",
+          "ear_sha256": "73e2acfb96415c627ace4b639f1bc9c7ac0e3ad8ea607f3216552e93868a2ed8",
+          "issued_at": 1796196143,
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "measurement": {
+            "boot": "match",
+            "exact": true,
+            "expected": 45,
+            "observed": 45
+          },
+          "model_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e",
+          "native_status": "affirming",
+          "nonce_sha256": "6d1260404a4d29bd9c2230d1a2ab03b971bcdaf990767fadbcb90795cc70bb28",
+          "not_after": 1796196254,
+          "not_before": 1796196134,
+          "replay": {
+            "method": "linux-ima-ng-le/1",
+            "bank": "sha256-pcr10",
+            "initial": "cold-boot-zero",
+            "processed": 45,
+            "match": true,
+            "status": "match"
+          },
+          "request_sha256": "4642de716d08d412e781827654d49644115076b6b7771f87785fe9329755a24d",
+          "rust_admitted": true,
+          "source": "fresh",
+          "vcek_correspondence": true,
+          "verifier_public_key_sha256": "f886cbb6df301741eadf287d51abf35cfc43a63a59f4794df71f09106fca3e59",
+          "wire_sha256": "0b1c3b86d9c9320c79bdefaf00daa89a187d81fe5c793bd526fb57da4f2d07a9"
+        },
+        {
+          "context": "attested-snapshot/3",
+          "live_collector": true,
+          "sdk_outcomes": {
+            "python": {
+              "context": "attested-snapshot/3",
+              "mtls": "affirming",
+              "native": "affirming",
+              "negative": "contraindicated",
+              "request_sha256": "0f91fb740078582b88e6f9132db43e8d424077017fa49250a1027da19d992083"
+            },
+            "rust": {
+              "mtls": "affirming",
+              "native": "affirming",
+              "request_sha256": "7d59a6b3e04fb17759c844d434d28696c31c2441fc8563ddfc057a2e59f8cf97"
+            },
+            "wasm": {
+              "context": "attested-snapshot/3",
+              "mtls": "affirming",
+              "negative": "contraindicated",
+              "request_sha256": "93571bd194c30d82a3d2bedc21ba2206ac5ce0e3df912f9487bec67041a97a52"
+            }
+          },
+          "source": "fresh"
+        },
+        {
+          "case": "recorded certificate with fresh quote",
+          "native_status": "contraindicated",
+          "rust_admitted": true,
+          "source": "fresh mutation"
+        }
+      ],
+      "collector_window_unix": [
+        1796196134,
+        1796196134
+      ]
+    }
+  },
+  "review_fixes": {
+    "native_lifecycle": "Cancellation and result publication serialized; lifetime-unique IDs with bounded compressed history; every concurrent close waits for drain.",
+    "sdk_attempts": "Automatic and explicit attempt IDs use disjoint uint64 namespaces.",
+    "python_network": "AsyncClient and asyncio timeout cancel pending I/O across all phases, retain shorter caller limits and preserve the shared client.",
+    "json_null": "Typed records reject null; HTTP and real C ABI return invalid_input.",
+    "source_preparation": "Stage clone/checkout before atomic publication; recover a recognizable legacy empty clone; reject dirty or substituted sources.",
+    "integration": "Retain predecessor diagnostic, drain, redirect, finalizer, extension permission, explicit-context, TCB admission and capture deadline regression checks.",
+    "scope": "Accepted final-core requirements supersede original issue compatibility clauses. Comparison baseline is merged #24; no legacy verifier or payload projection is reintroduced."
+  },
+  "limitations": [
+    "Linux x86_64/glibc native composition and one authorized JAN/Genoa environment.",
+    "Browser checks cover packages, compiled WASM and Node mTLS; no deployed browser session or macOS native qualification.",
+    "Caller-owned Python network transports and hooks must cooperate with asyncio cancellation and must not block the event loop.",
+    "Offline operator material authority; protected AK, workload TLS, revocation/currentness, broader software/GPU coverage and layered models remain separate."
+  ]
+}
