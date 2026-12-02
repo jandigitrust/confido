@@ -26,18 +26,29 @@ pub fn build_info() -> String {
 
 #[wasm_bindgen]
 pub fn snapshot_request_from_wire(
+    context: &str,
     response: &[u8],
     certificate_table: &[u8],
     nonce: &[u8],
     material: &str,
     model: &str,
 ) -> Result<Vec<u8>, JsValue> {
-    confido::snapshot_request_from_wire(response, certificate_table, nonce, material, model)
-        .map_err(|e| JsValue::from_str(&e.to_string()))
+    confido::snapshot_request_from_wire(
+        context
+            .parse()
+            .map_err(|_| JsValue::from_str("unsupported snapshot context"))?,
+        response,
+        certificate_table,
+        nonce,
+        material,
+        model,
+    )
+    .map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
 #[wasm_bindgen]
 pub fn prepare_expectation(
+    context: &str,
     request: &[u8],
     nonce: &[u8],
     material: &str,
@@ -51,6 +62,9 @@ pub fn prepare_expectation(
         }
     }
     let e = confido::Expectation::for_request(
+        context
+            .parse()
+            .map_err(|_| JsValue::from_str("unsupported snapshot context"))?,
         request,
         nonce,
         material,

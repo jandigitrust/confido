@@ -12,6 +12,8 @@ export function admit_result(token, verifierKey, expectation, observedAt = Math.
 }
 export async function appraise_remote(endpoint, request, verifierKey, expectation, {fetch: send = fetch, signal} = {}) {
   if (!(request instanceof Uint8Array) || request.byteLength > 16*1024*1024) throw Error('Request size/type limit');
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',request));
+  if (Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('') !== expectation.request_sha256) throw Error('Request identity mismatch');
   const url = new URL(endpoint);
   if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw Error('Explicit HTTPS verifier endpoint required');
   const response = await send(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:request, redirect:'error', signal});
@@ -26,14 +28,14 @@ export async function appraise_remote(endpoint, request, verifierKey, expectatio
 function bounded(bytes, name) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength > 16*1024*1024) throw Error(name+' size/type limit');
 }
-export function snapshot_request_from_wire(response, table, nonce, material, model) {
+export function snapshot_request_from_wire(context,response, table, nonce, material, model) {
   bounded(response,'Response'); bounded(table,'Certificate table'); bounded(nonce,'Nonce');
   if (nonce.length!==32 || material.length!==64 || model.length!==64) throw Error('Invalid independent context');
-  return wireRequest(response,table,nonce,material,model);
+  return wireRequest(context,response,table,nonce,material,model);
 }
 
-export function prepare_expectation(request,nonce,material,model,from,to) {
+export function prepare_expectation(context,request,nonce,material,model,from,to) {
   bounded(request,'Request');bounded(nonce,'Nonce');
   if (nonce.length!==32 || material.length!==64 || model.length!==64) throw Error('Invalid independent context');
-  return JSON.parse(prepare(request,nonce,material,model,from,to));
+  return JSON.parse(prepare(context,request,nonce,material,model,from,to));
 }

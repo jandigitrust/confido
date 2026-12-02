@@ -32,6 +32,9 @@ pub async fn appraise_remote(
     if request.len() > MAX_TOKEN {
         return Err("request size limit".into());
     }
+    if confido::sha256(request) != expected.request_sha256 {
+        return Err("request identity mismatch".into());
+    }
     let mut response = client
         .0
         .post(endpoint)
@@ -91,6 +94,9 @@ impl NativeEngine {
         if request.len() > MAX_TOKEN {
             return Err("request size limit".into());
         }
+        if confido::sha256(request) != expected.request_sha256 {
+            return Err("request identity mismatch".into());
+        }
         unsafe {
             let verify: libloading::Symbol<
                 unsafe extern "C" fn(u64, *const u8, usize, *mut *mut u8, *mut usize) -> u32,
@@ -142,6 +148,7 @@ pub fn build_info() -> serde_json::Value {
 /// Collect from an explicitly selected producer, using caller-owned TLS/deadline
 /// configuration. The returned wire container is untrusted until native appraisal.
 pub async fn collect_snapshot(
+    context: confido::SnapshotContext,
     client: &HttpsClient,
     endpoint: &str,
     nonce: &[u8],
@@ -170,6 +177,7 @@ pub async fn collect_snapshot(
         raw.extend_from_slice(&chunk)
     }
     Ok(confido::snapshot_request_from_wire(
+        context,
         &raw,
         certificate_table,
         nonce,

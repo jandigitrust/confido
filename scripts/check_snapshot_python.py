@@ -1,0 +1,75 @@
+"""Exercise the installed SDK against the native library and real mTLS service."""
+import ctypes
+import gc
+import weakref
+import json
+import ssl
+import sys
+from pathlib import Path
+
+import httpx
+from confido_client import (NativeEngine, admit_result, appraise_remote, collect_snapshot,
+                            prepare_expectation, snapshot_request_from_wire)
+
+
+def read(name):
+    return Path(name).read_bytes()
+
+
+def rejected(fn, *args):
+    try:
+        fn(*args)
+    except ValueError:
+        return
+    raise AssertionError("unexpected admission")
+
+
+def status(result):
+    return result["claims"]["submods"]["SEVSNP"]["ear.status"]
+
+
+def main(library, endpoint):
+    expected = json.loads(read("expectation"))
+    selected = expected["context"]
+    nonce, table, key = read("nonce"), read("table"), read("key")
+    selection = (nonce, expected["material_sha256"], expected["model_sha256"])
+    window = (expected["not_before"], expected["not_after"])
+    request = snapshot_request_from_wire(selected, read("wire"), table, *selection)
+    retained = prepare_expectation(selected, request, *selection, *window)
+    rejected(snapshot_request_from_wire, "unknown", read("wire"), table, *selection)
+    for weaker in ("attested-snapshot/1", "attested-snapshot/2"):
+        if weaker != selected:
+            rejected(prepare_expectation, weaker, request, *selection, *window)
+            rejected(admit_result, read("token"), key, dict(expected, context=weaker))
+    token = read("token")
+    damaged = bytearray(token)
+    damaged[-10] ^= 1
+    rejected(admit_result, bytes(damaged), key, expected)
+    for field in ("profile", "request_sha256", "material_sha256", "model_sha256"):
+        rejected(admit_result, token, key, dict(expected, **{field: "0"*64}))
+    rejected(admit_result, token, key, dict(expected, not_after=0))
+    negative = read("negative-request")
+    applicable = prepare_expectation(selected, negative, *selection, *window)
+    abandoned = NativeEngine(library, read("configuration"))
+    lib, handle, reference = abandoned._lib, abandoned._handle, weakref.ref(abandoned)
+    del abandoned
+    gc.collect()
+    assert reference() is None
+    lib.confido_v2_engine_selection.argtypes = [ctypes.c_uint64, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_size_t)]
+    out, size = ctypes.c_void_p(), ctypes.c_size_t()
+    assert lib.confido_v2_engine_selection(handle, ctypes.byref(out), ctypes.byref(size)) == 7
+    assert not out.value and size.value == 0
+    tls = ssl.create_default_context(cafile="ca")
+    tls.load_cert_chain("identity")
+    with NativeEngine(library, read("configuration")) as engine, httpx.Client(verify=tls) as client:
+        assert status(engine.appraise(request, key, retained)) == "affirming"
+        collected = collect_snapshot(selected, client, endpoint.replace("/v4/appraise", "/tee-report"),
+                                     table, *selection)
+        attempt = prepare_expectation(selected, collected, *selection, *window)
+        assert status(appraise_remote(client, endpoint, collected, key, attempt)) == "affirming"
+        assert status(engine.appraise(negative, key, applicable)) == "contraindicated"
+        assert status(appraise_remote(client, endpoint, negative, key, applicable)) == "contraindicated"
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

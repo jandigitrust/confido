@@ -30,39 +30,41 @@ pub async fn run_cli(args: &[String]) -> Result<i32> {
         println!("{}", confido::build_info());
         return Ok(0);
     }
-    if command == "prepare" && args.len() == 8 {
+    if command == "prepare" && args.len() == 9 {
         let e = confido::Expectation::for_request(
-            &read(&args[2])?,
+            args[2].parse()?,
             &read(&args[3])?,
-            &args[4],
+            &read(&args[4])?,
             &args[5],
-            args[6].parse()?,
+            &args[6],
             args[7].parse()?,
+            args[8].parse()?,
         )?;
         println!("{}", serde_json::to_string(&e)?);
         return Ok(0);
     }
     if command == "prepare-wire" && args.len() == 8 {
-        let raw = confido::request_for_context(
+        let raw = confido::snapshot_request_from_wire(
+            args[2].parse()?,
             &read(&args[3])?,
             &read(&args[4])?,
             &read(&args[5])?,
             &args[6],
             &args[7],
-            &args[2],
         )?;
         std::io::stdout().write_all(&raw)?;
         return Ok(0);
     }
-    if command == "collect" && args.len() == 9 {
-        let client = http_client(&args[7], &args[8])?;
+    if command == "collect" && args.len() == 10 {
+        let client = http_client(&args[8], &args[9])?;
         let raw = confido_client::collect_snapshot(
+            args[2].parse()?,
             &client,
-            &args[2],
-            &read(&args[3])?,
+            &args[3],
             &read(&args[4])?,
-            &args[5],
+            &read(&args[5])?,
             &args[6],
+            &args[7],
         )
         .await?;
         std::io::stdout().write_all(&raw)?;
@@ -93,7 +95,7 @@ pub async fn run_cli(args: &[String]) -> Result<i32> {
         )
         .await?
     } else {
-        return Err("v0.3 commands: build-info; collect ENDPOINT NONCE TABLE MATERIAL MODEL CA IDENTITY; prepare REQUEST NONCE MATERIAL MODEL FROM TO; admit TOKEN KEY EXPECTATION; appraise-native LIB CONFIG REQUEST KEY EXPECTATION; appraise-remote ENDPOINT REQUEST KEY EXPECTATION CA IDENTITY. Legacy commands retired.".into());
+        return Err("v0.3 commands: build-info; collect CONTEXT ENDPOINT NONCE TABLE MATERIAL MODEL CA IDENTITY; prepare CONTEXT REQUEST NONCE MATERIAL MODEL FROM TO; admit TOKEN KEY EXPECTATION; appraise-native LIB CONFIG REQUEST KEY EXPECTATION; appraise-remote ENDPOINT REQUEST KEY EXPECTATION CA IDENTITY. Legacy commands retired.".into());
     };
     println!("{}", serde_json::to_string(&admitted)?);
     Ok(0)

@@ -52,6 +52,7 @@ def main():
         run([python, 'bindings/wasm/build_sdk.py', '--out-dir', str(install/'sdk'), '--wasm-bindgen', args.wasm_bindgen])
         (install/'sdk/package.json').write_text('{"type":"module"}\n')
         env.update(PYTHONPATH=str(install), CONFIDO_SNAPSHOT_PYTHON=python,
+                   CONFIDO_SNAPSHOT_PYTHON_TEST=str(ROOT/'scripts/check_snapshot_python.py'),
                    CONFIDO_SNAPSHOT_CLI=str(ROOT/'cli/target/debug/confido-cli'),
                    CONFIDO_SNAPSHOT_LIBRARY=str(ROOT/'hosted/veraison/.artifacts/native/libconfido.so'),
                    CONFIDO_SNAPSHOT_BROWSER_SDK=str(install/'sdk'),

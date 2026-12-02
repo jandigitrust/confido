@@ -3,6 +3,8 @@
 Legacy verify, PreparedVerifier, appraise(origin, policy) and peer-authenticated
 sessions are retired. This API grants no connection or traffic authorization.
 """
+import base64
+import hashlib
 import ctypes
 import weakref
 import json
@@ -47,8 +49,8 @@ class NativeEngine:
         self._finalizer = weakref.finalize(self, lib.confido_v2_engine_close, self._handle)
 
     def appraise(self, request, verifier_key, expectation):
-        if len(request) > MAX_BYTES:
-            raise ValueError("request size limit")
+        if len(request) > MAX_BYTES or hashlib.sha256(request).hexdigest() != expectation["request_sha256"]:
+            raise ValueError("request size or identity mismatch")
         out, length = ctypes.c_void_p(), ctypes.c_size_t()
         code = self._lib.confido_v2_engine_verify(self._handle, request, len(request), ctypes.byref(out), ctypes.byref(length))
         try:
@@ -75,8 +77,8 @@ def appraise_remote(client, endpoint, request, verifier_key, expectation):
     url = urlsplit(endpoint)
     if url.scheme != "https" or url.username or url.password or url.fragment:
         raise ValueError("explicit HTTPS verifier endpoint required")
-    if len(request) > MAX_BYTES:
-        raise ValueError("request size limit")
+    if len(request) > MAX_BYTES or hashlib.sha256(request).hexdigest() != expectation["request_sha256"]:
+        raise ValueError("request size or identity mismatch")
     with client.stream("POST", endpoint, content=request, headers={"Content-Type": "application/json"}, follow_redirects=False) as response:
         response.raise_for_status()
         token = bytearray()
@@ -87,21 +89,37 @@ def appraise_remote(client, endpoint, request, verifier_key, expectation):
     return admit_result(bytes(token), verifier_key, expectation)
 
 
-__all__ = ["NativeEngine", "appraise_remote", "admit_result", "build_info", "snapshot_request_from_wire", "prepare_expectation", "__version__"]
+__all__ = ["collect_snapshot", "NativeEngine", "appraise_remote", "admit_result", "build_info", "snapshot_request_from_wire", "prepare_expectation", "__version__"]
 
 
-def snapshot_request_from_wire(response, certificate_table, nonce, material_sha256, model_sha256):
+def snapshot_request_from_wire(context, response, certificate_table, nonce, material_sha256, model_sha256):
     """Unsigned wire conversion; selected nonce/material/model are caller owned."""
     if len(response) > MAX_BYTES or len(certificate_table) > MAX_BYTES or len(nonce) != 32:
         raise ValueError("wire input size/context limit")
-    return bytes(_request(response, certificate_table, nonce, material_sha256, model_sha256))
+    return bytes(_request(context, response, certificate_table, nonce, material_sha256, model_sha256))
 
 
-def prepare_expectation(request, nonce, material_sha256, model_sha256, not_before, not_after):
+def prepare_expectation(context, request, nonce, material_sha256, model_sha256, not_before, not_after):
     if len(request) > MAX_BYTES or len(nonce) != 32:
         raise ValueError("request size/context limit")
-    return json.loads(_prepare(request, nonce, material_sha256, model_sha256, not_before, not_after))
+    return json.loads(_prepare(context, request, nonce, material_sha256, model_sha256, not_before, not_after))
 
 
 def build_info():
     return json.loads(_info())
+
+def collect_snapshot(context, client, endpoint, certificate_table, nonce, material_sha256, model_sha256):
+    """Collect wire-v1 evidence using the caller's challenge and HTTPS client."""
+    url = urlsplit(endpoint)
+    if url.scheme != "https" or url.username or url.password or url.fragment or len(nonce) != 32:
+        raise ValueError("invalid producer endpoint or challenge")
+    with client.stream("POST", endpoint, json={"nonce": base64.b64encode(nonce).decode("ascii")},
+                       follow_redirects=False) as response:
+        response.raise_for_status()
+        wire = bytearray()
+        for chunk in response.iter_bytes():
+            if len(wire) + len(chunk) > MAX_BYTES:
+                raise ValueError("producer response size limit")
+            wire.extend(chunk)
+    return snapshot_request_from_wire(context, bytes(wire), certificate_table, nonce,
+                                      material_sha256, model_sha256)

@@ -12,6 +12,7 @@ document.querySelector('#appraise').onsubmit=async event=>{
   if(url.protocol!=='https:' || url.username || url.password || url.hash)throw Error('Explicit HTTPS endpoint required');
   if(!await chrome.permissions.request({origins:[url.origin+'/*']}))throw Error('Verifier origin permission denied');
   const expectation=JSON.parse(new TextDecoder().decode(await read('expectation')));
+  if(expectation.context!==document.querySelector('#context').value)throw Error('Expectation context differs from selection');
   const request=await read('request'),key=await read('key');
   const channel=new MessageChannel();
   permissionPorts.set(id,channel.port1);

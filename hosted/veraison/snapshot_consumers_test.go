@@ -19,10 +19,13 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sync/atomic"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -51,7 +54,7 @@ func TestSnapshotRustAdmission(t *testing.T) {
 	if jwk.Export(key, &pub) != nil {
 		t.Fatal("key export")
 	}
-	expected := map[string]any{"nonce": base64.URLEncoding.EncodeToString(nonce), "request_sha256": digest(rawRequest), "evidence_sha256": digest(request.Evidence), "material_sha256": engine.materialSHA256, "model_sha256": engine.modelSHA256, "not_before": time.Now().Unix() - 60, "not_after": time.Now().Unix() + 60}
+	expected := map[string]any{"context": engine.context, "profile": ev.Profile, "nonce": base64.URLEncoding.EncodeToString(nonce), "request_sha256": digest(rawRequest), "evidence_sha256": digest(request.Evidence), "material_sha256": engine.materialSHA256, "model_sha256": engine.modelSHA256, "not_before": time.Now().Unix() - 60, "not_after": time.Now().Unix() + 60}
 	dir := t.TempDir()
 	for name, data := range map[string][]byte{"token": token, "key": pub, "expectation": encode(expected)} {
 		if os.WriteFile(filepath.Join(dir, name), data, 0600) != nil {
@@ -122,7 +125,15 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 	if cli == "" || library == "" {
 		t.Skip("run scripts/check_snapshot.py")
 	}
-	cfg, ev, nonce := snapshotFixture(t)
+	cfg, ev, nonce := makeSnapshot(t, true, nil)
+	runSDKConsumers(t, cfg, ev, nonce, nil, false)
+}
+
+// Exercise ordinary collection, request, expectation and EAR APIs. For a fresh
+// stage the mTLS test frontend forwards collection to the isolated JAN listener.
+func runSDKConsumers(t *testing.T, cfg []byte, ev SnapshotEvidence, nonce, originalWire []byte, live bool) {
+	t.Helper()
+	cli, library := os.Getenv("CONFIDO_SNAPSHOT_CLI"), os.Getenv("CONFIDO_SNAPSHOT_LIBRARY")
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal("key")
@@ -138,9 +149,17 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer engine.Close()
-	r := Request{4, SnapshotContext, nonce, encode(ev), engine.materialSHA256, engine.modelSHA256}
+	r := Request{4, engine.context, nonce, encode(ev), engine.materialSHA256, engine.modelSHA256}
 	raw := encode(r)
-	expected := map[string]any{"nonce": base64.URLEncoding.EncodeToString(nonce), "request_sha256": digest(raw), "evidence_sha256": digest(r.Evidence), "material_sha256": engine.materialSHA256, "model_sha256": engine.modelSHA256, "not_before": time.Now().Unix() - 60, "not_after": time.Now().Unix() + 60}
+	expected := map[string]any{"context": engine.context, "profile": ev.Profile, "nonce": base64.URLEncoding.EncodeToString(nonce), "request_sha256": digest(raw), "evidence_sha256": digest(r.Evidence), "material_sha256": engine.materialSHA256, "model_sha256": engine.modelSHA256, "not_before": time.Now().Unix() - 60, "not_after": time.Now().Unix() + 60}
+	if live {
+		start, err := strconv.ParseInt(os.Getenv("CONFIDO_GENOA_STARTED"), 10, 64)
+		if err != nil {
+			t.Fatal("attempt start")
+		}
+		expected["not_before"] = start
+		expected["not_after"] = start + 120
+	}
 	dir := t.TempDir()
 	files := map[string][]byte{"nonce": nonce, "table": ev.Certificates, "configuration": encode(map[string]json.RawMessage{"key": keyJSON, "admission": cfg}), "request": raw, "key": private.Public().(ed25519.PublicKey), "expectation": encode(expected)}
 	toInts := func(raw []byte) []int {
@@ -155,6 +174,9 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 		pcrs[i] = toInts(pcr)
 	}
 	wire := encode(map[string]any{"profile": "azure-snp-vtpm-ima/1", "wireVersion": 1, "certificate": toInts(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ev.Certificate})), "evidence": map[string]any{"report": toInts(ev.HCL), "quote": map[string]any{"message": toInts(ev.Message), "signature": toInts(ev.Signature), "pcr_banks": []any{map[string]any{"algo": "Sha256", "pcr_values": pcrs}}}, "ima_measurements": ev.IMA}})
+	if originalWire != nil {
+		wire = originalWire
+	}
 	files["wire"] = wire
 	handler, err := NewHTTPHandler(engine, 4, 5*time.Second)
 	if err != nil {
@@ -168,17 +190,22 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 	})
 	mux.HandleFunc("/redirect-target", func(w http.ResponseWriter, r *http.Request) { redirects.Add(1); w.WriteHeader(http.StatusBadRequest) })
 	mux.Handle("/v4/", handler)
-	mux.HandleFunc("/tee-report", func(w http.ResponseWriter, r *http.Request) {
-		var challenge struct {
-			Nonce []byte `json:"nonce"`
-		}
-		if json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&challenge) != nil || !bytes.Equal(challenge.Nonce, nonce) {
-			w.WriteHeader(400)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(wire)
-	})
+	if live {
+		target, _ := url.Parse("http://127.0.0.1:18001")
+		mux.Handle("/tee-report", httputil.NewSingleHostReverseProxy(target))
+	} else {
+		mux.HandleFunc("/tee-report", func(w http.ResponseWriter, r *http.Request) {
+			var challenge struct {
+				Nonce []byte `json:"nonce"`
+			}
+			if json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&challenge) != nil || !bytes.Equal(challenge.Nonce, nonce) {
+				w.WriteHeader(400)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Write(wire)
+		})
+	}
 	server, client := snapshotTLSHost(t, mux)
 	ca := server.TLS.Certificates[0].Certificate[1]
 	clientCert := client.Transport.(*http.Transport).TLSClientConfig.Certificates[0]
@@ -193,13 +220,26 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 		t.Fatal(err)
 	}
 	files["token"] = token
+	// Break only the quote signature. The native engine signs the negative
+	// result for the new request; every adapter must preserve that outcome.
+	invalid := ev
+	invalid.Signature = bytes.Clone(ev.Signature)
+	invalid.Signature[0] ^= 1
+	negative := r
+	negative.Evidence = encode(invalid)
+	files["negative-request"] = encode(negative)
+	files["negative-token"], err = engine.Verify(t.Context(), files["negative-request"])
+	if err != nil {
+		t.Fatal("negative appraisal invocation")
+	}
+
 	for name, data := range files {
 		if os.WriteFile(filepath.Join(dir, name), data, 0600) != nil {
 			t.Fatal("fixture install")
 		}
 	}
 	for _, args := range [][]string{
-		{"collect", server.URL + "/redirect", "nonce", "table", engine.materialSHA256, engine.modelSHA256, "ca", "identity"},
+		{"collect", engine.context, server.URL + "/redirect", "nonce", "table", engine.materialSHA256, engine.modelSHA256, "ca", "identity"},
 		{"appraise-remote", server.URL + "/redirect", "request", "key", "expectation", "ca", "identity"},
 	} {
 		cmd := exec.CommandContext(t.Context(), cli, args...)
@@ -211,7 +251,7 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 	if redirects.Load() != 0 {
 		t.Fatal("Rust resent input to a redirect target")
 	}
-	collect := exec.CommandContext(t.Context(), cli, "collect", server.URL+"/tee-report", "nonce", "table", engine.materialSHA256, engine.modelSHA256, "ca", "identity")
+	collect := exec.CommandContext(t.Context(), cli, "collect", engine.context, server.URL+"/tee-report", "nonce", "table", engine.materialSHA256, engine.modelSHA256, "ca", "identity")
 	collect.Dir = dir
 	collected, err := collect.Output()
 	if err != nil {
@@ -220,14 +260,14 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 	if os.WriteFile(filepath.Join(dir, "collected"), collected, 0600) != nil {
 		t.Fatal("collected request")
 	}
-	prepare := exec.CommandContext(t.Context(), cli, "prepare", "collected", "nonce", engine.materialSHA256, engine.modelSHA256, fmt.Sprint(time.Now().Unix()-60), fmt.Sprint(time.Now().Unix()+60))
+	prepare := exec.CommandContext(t.Context(), cli, "prepare", engine.context, "collected", "nonce", engine.materialSHA256, engine.modelSHA256, fmt.Sprint(expected["not_before"]), fmt.Sprint(expected["not_after"]))
 	prepare.Dir = dir
 	prepared, err := prepare.Output()
 	if err != nil {
 		t.Fatal("Rust independent expectation failed")
 	}
 	os.WriteFile(filepath.Join(dir, "prepared"), prepared, 0600)
-	for _, args := range [][]string{{"appraise-native", library, "configuration", "collected", "key", "prepared"}, {"appraise-remote", server.URL + "/v4/appraise", "request", "key", "expectation", "ca", "identity"}} {
+	for _, args := range [][]string{{"appraise-native", library, "configuration", "collected", "key", "prepared"}, {"appraise-remote", server.URL + "/v4/appraise", "collected", "key", "prepared", "ca", "identity"}} {
 		cmd := exec.CommandContext(t.Context(), cli, args...)
 		cmd.Dir = dir
 		output, err := cmd.Output()
@@ -248,28 +288,7 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 		}
 	}
 	if python := os.Getenv("CONFIDO_SNAPSHOT_PYTHON"); python != "" {
-		script := `import json,pathlib,sys,ssl,httpx,gc,weakref,ctypes
-from confido_client import NativeEngine,appraise_remote,snapshot_request_from_wire,prepare_expectation
-request=pathlib.Path('request').read_bytes();key=pathlib.Path('key').read_bytes();expect=json.loads(pathlib.Path('expectation').read_bytes())
-nonce=pathlib.Path('nonce').read_bytes()
-request=snapshot_request_from_wire(pathlib.Path('wire').read_bytes(),pathlib.Path('table').read_bytes(),nonce,expect['material_sha256'],expect['model_sha256'])
-expect=prepare_expectation(request,nonce,expect['material_sha256'],expect['model_sha256'],expect['not_before'],expect['not_after'])
-abandoned=NativeEngine(sys.argv[1],pathlib.Path('configuration').read_bytes())
-lib=abandoned._lib;handle=abandoned._handle;reference=weakref.ref(abandoned)
-del abandoned;gc.collect();assert reference() is None
-lib.confido_v2_engine_selection.argtypes=[ctypes.c_uint64,ctypes.POINTER(ctypes.c_void_p),ctypes.POINTER(ctypes.c_size_t)]
-out=ctypes.c_void_p();size=ctypes.c_size_t()
-assert lib.confido_v2_engine_selection(handle,ctypes.byref(out),ctypes.byref(size))==7
-assert not out.value and size.value==0
-with NativeEngine(sys.argv[1],pathlib.Path('configuration').read_bytes()) as engine:
- result=engine.appraise(request,key,expect)
- assert result['claims']['submods']['SEVSNP']['ear.status']=='affirming'
- context=ssl.create_default_context(cafile='ca');context.load_cert_chain('identity')
- with httpx.Client(verify=context,timeout=10,follow_redirects=False) as client:
-  result=appraise_remote(client,sys.argv[2],request,key,expect)
-  assert result['claims']['submods']['SEVSNP']['ear.status']=='affirming'
-`
-		cmd := exec.CommandContext(t.Context(), python, "-c", script, library, server.URL+"/v4/appraise")
+		cmd := exec.CommandContext(t.Context(), python, os.Getenv("CONFIDO_SNAPSHOT_PYTHON_TEST"), library, server.URL+"/v4/appraise")
 		cmd.Dir = dir
 		if cmd.Run() != nil {
 			t.Fatal("Python native/remote consumer failed")

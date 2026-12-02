@@ -252,7 +252,7 @@ func TestGenoaHardware(t *testing.T) {
 			}
 			end = start + 120
 		}
-		expected := call("prepare", "request", "nonce", engine.materialSHA256, engine.modelSHA256, fmt.Sprint(start), fmt.Sprint(end))
+		expected := call("prepare", engine.context, "request", "nonce", engine.materialSHA256, engine.modelSHA256, fmt.Sprint(start), fmt.Sprint(end))
 		write("expected", expected)
 		for _, args := range [][]string{{"appraise-native", os.Getenv("CONFIDO_SNAPSHOT_LIBRARY"), "config", "request", "key", "expected"}, {"appraise-remote", server.URL + "/v4/appraise", "request", "key", "expected", "ca", "identity"}} {
 			result := call(args...)
@@ -319,6 +319,7 @@ func TestGenoaHardware(t *testing.T) {
 		if decode(request, &current) != nil || decode(current.Evidence, &original) != nil {
 			t.Fatal("prepared snapshot")
 		}
+		runSDKConsumers(t, cfg, original, nonce, wire, source == "fresh" && os.Getenv("CONFIDO_JAN_LIVE") == "1")
 		if source == "recorded" {
 			archivedCert = bytes.Clone(original.Certificate)
 		} else {
@@ -334,7 +335,7 @@ func TestGenoaHardware(t *testing.T) {
 			}
 			write("token", token)
 			write("request", changed)
-			write("expected", call("prepare", "request", "nonce", engine.materialSHA256, engine.modelSHA256, fmt.Sprint(start), fmt.Sprint(end)))
+			write("expected", call("prepare", engine.context, "request", "nonce", engine.materialSHA256, engine.modelSHA256, fmt.Sprint(start), fmt.Sprint(end)))
 			status := consumerOutcome(t, call("admit", "token", "key", "expected"))
 			if status != "contraindicated" {
 				t.Fatal("mixed snapshots did not yield native negative")
@@ -397,7 +398,7 @@ func TestGenoaHardware(t *testing.T) {
 				write("token", token)
 				write("request", raw)
 				write("nonce", r.Nonce)
-				write("expected", call("prepare", "request", "nonce", r.MaterialSHA256, r.ModelSHA256, fmt.Sprint(start), fmt.Sprint(end)))
+				write("expected", call("prepare", engine.context, "request", "nonce", r.MaterialSHA256, r.ModelSHA256, fmt.Sprint(start), fmt.Sprint(end)))
 				result := call("admit", "token", "key", "expected")
 				outcome := consumerOutcome(t, result)
 				if outcome == "affirming" {
