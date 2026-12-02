@@ -15,8 +15,15 @@ const errorKinds = new Set(["invalid_input", "invalid_context", "invalid_policy"
 export class InvocationError extends Error {
   constructor(kind) { super('appraisal invocation failed: '+kind); this.kind=kind; }
 }
-async function post(send,url,options) {
-  const deadline=AbortSignal.timeout(30000);
+function httpsEndpoint(endpoint) {
+  let url;
+  try { url=new URL(endpoint); } catch { throw new InvocationError('invalid_input'); }
+  if (url.protocol!=='https:' || url.username || url.password || url.hash) throw new InvocationError('invalid_input');
+  return url;
+}
+async function post(send,url,options,budgetMs) {
+  if (!Number.isInteger(budgetMs) || budgetMs<1 || budgetMs>120000) throw new InvocationError("invalid_input");
+  const deadline=AbortSignal.timeout(budgetMs);
   const signal=options.signal ? AbortSignal.any([deadline,options.signal]) : deadline;
   try {
     const response=await send(url,{...options,redirect:'error',signal});
@@ -32,13 +39,13 @@ async function post(send,url,options) {
     throw new InvocationError(deadline.aborted?'deadline':signal.aborted?'cancelled':'transport');
   }
 }
-export async function appraise_remote(endpoint, request, verifierKey, expectation, {fetch: send = fetch, signal} = {}) {
-  if (!(request instanceof Uint8Array) || request.byteLength > 16*1024*1024) throw Error('Request size/type limit');
+export async function appraise_remote(endpoint, request, verifierKey, expectation, {fetch: send = fetch, signal, budgetMs=30000} = {}) {
+  if (!(request instanceof Uint8Array)) throw new InvocationError('invalid_input');
+  if (request.byteLength > 16*1024*1024) throw new InvocationError('resource_limit');
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',request));
-  if (Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('') !== expectation.request_sha256) throw Error('Request identity mismatch');
-  const url = new URL(endpoint);
-  if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw Error('Explicit HTTPS verifier endpoint required');
-  const response = await post(send,url, {method:'POST', headers:{'Content-Type':'application/json'}, body:request, redirect:'error', signal});
+  if (Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('') !== expectation.request_sha256) throw new InvocationError('invalid_context');
+  const url = httpsEndpoint(endpoint);
+  const response = await post(send,url, {method:'POST', headers:{'Content-Type':'application/json'}, body:request, redirect:'error', signal},budgetMs);
   return admit_result(response,verifierKey,expectation);
 }
 
@@ -65,13 +72,12 @@ export function prepare_expectation(context,request,nonce,material,model,from,to
   return JSON.parse(prepare(context,request,nonce,material,model,from,to));
 }
 
-export async function collect_snapshot(context, endpoint, table, nonce, material, model, {fetch: send = fetch, signal} = {}) {
+export async function collect_snapshot(context, endpoint, table, nonce, material, model, {fetch: send = fetch, signal, budgetMs=30000} = {}) {
   snapshot_profile(context);
-  const url = new URL(endpoint);
-  if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw Error('Explicit HTTPS producer endpoint required');
+  const url = httpsEndpoint(endpoint);
   bounded(nonce,'Nonce');
   if (nonce.length !== 32) throw Error('Invalid challenge');
   const response = await post(send,url,{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',signal,
-    body:JSON.stringify({nonce:btoa(String.fromCharCode(...nonce))})});
+    body:JSON.stringify({nonce:btoa(String.fromCharCode(...nonce))})},budgetMs);
   return snapshot_request_from_wire(context,response,table,nonce,material,model);
 }

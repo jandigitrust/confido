@@ -30,6 +30,21 @@ def _status(code):
     if code:
         raise InvocationError(ERROR_KINDS[code-1] if 1 <= code <= len(ERROR_KINDS) else "internal")
 
+def _request_identity(request, expectation):
+    if len(request) > MAX_BYTES:
+        raise InvocationError("resource_limit")
+    if hashlib.sha256(request).hexdigest() != expectation.get("request_sha256"):
+        raise InvocationError("invalid_context")
+
+def _endpoint(endpoint):
+    try:
+        url = urlsplit(endpoint)
+        if url.scheme == "https" and url.hostname and url.username is None and url.password is None and not url.fragment:
+            return
+    except ValueError:
+        pass
+    raise InvocationError("invalid_input")
+
 @lru_cache(maxsize=None)
 def _runtime(path):
     return ctypes.CDLL(path)
@@ -55,7 +70,7 @@ class NativeEngine:
         lib.confido_v3_engine_cancel.argtypes = [ctypes.c_uint64, ctypes.c_uint64]
         _status(lib.confido_v3_runtime_init())
         if len(configuration) > MAX_BYTES:
-            raise ValueError("configuration size limit")
+            raise InvocationError("resource_limit")
         handle = ctypes.c_uint64()
         _status(lib.confido_v3_engine_new(configuration, len(configuration), ctypes.byref(handle)))
         self._handle = handle.value
@@ -68,8 +83,7 @@ class NativeEngine:
         attempt_id = next(self._attempts) if attempt_id is None else attempt_id
         if not 0 < attempt_id < 2**64 or not 0 < budget_ms <= 120000:
             raise InvocationError("invalid_input")
-        if len(request) > MAX_BYTES or hashlib.sha256(request).hexdigest() != expectation["request_sha256"]:
-            raise ValueError("request size or identity mismatch")
+        _request_identity(request, expectation)
         out, length = ctypes.c_void_p(), ctypes.c_size_t()
         code = self._lib.confido_v3_engine_verify(self._handle, attempt_id, budget_ms, request, len(request), ctypes.byref(out), ctypes.byref(length))
         try:
@@ -92,21 +106,24 @@ class NativeEngine:
         self.close()
 
 
-def appraise_remote(client, endpoint, request, verifier_key, expectation):
+def appraise_remote(client, endpoint, request, verifier_key, expectation, *, budget_ms=30000):
     """Use a caller-owned httpx client (including mTLS and deadline configuration)."""
-    url = urlsplit(endpoint)
-    if url.scheme != "https" or url.username or url.password or url.fragment:
-        raise ValueError("explicit HTTPS verifier endpoint required")
-    if len(request) > MAX_BYTES or hashlib.sha256(request).hexdigest() != expectation["request_sha256"]:
-        raise ValueError("request size or identity mismatch")
-    token = _post(client, endpoint, content=request, headers={"Content-Type": "application/json"})
+    _endpoint(endpoint)
+    _request_identity(request, expectation)
+    token = _post(client, endpoint, budget_ms, content=request, headers={"Content-Type": "application/json"})
     return admit_result(token, verifier_key, expectation)
 
-def _post(client, endpoint, **kwargs):
+def _post(client, endpoint, budget_ms, **kwargs):
     import httpx
-    end = time.monotonic() + 30
+    if not isinstance(budget_ms, int) or not 0 < budget_ms <= 120000:
+        raise InvocationError("invalid_input")
+    seconds = budget_ms / 1000
+    end = time.monotonic() + seconds
+    limits = {name: min(value, seconds) if value is not None else seconds
+              for name, value in client.timeout.as_dict().items()}
+    timeout = httpx.Timeout(**limits)
     try:
-        with client.stream("POST", endpoint, follow_redirects=False, timeout=30, **kwargs) as response:
+        with client.stream("POST", endpoint, follow_redirects=False, timeout=timeout, **kwargs) as response:
             success = response.is_success
             limit = MAX_BYTES if success else 4096
             body = bytearray()
@@ -116,6 +133,8 @@ def _post(client, endpoint, **kwargs):
                 if len(chunk) > limit - len(body):
                     raise InvocationError("resource_limit")
                 body.extend(chunk)
+            if time.monotonic() >= end:
+                raise InvocationError("deadline")
             if not success:
                 try:
                     kind = json.loads(body)["kind"]
@@ -149,12 +168,12 @@ def build_info():
     return json.loads(_info())
 
 
-def collect_snapshot(context, client, endpoint, certificate_table, nonce, material_sha256, model_sha256):
+def collect_snapshot(context, client, endpoint, certificate_table, nonce, material_sha256, model_sha256, *, budget_ms=30000):
     """Collect wire-v1 evidence using the caller's challenge and HTTPS client."""
     snapshot_profile(context)
-    url = urlsplit(endpoint)
-    if url.scheme != "https" or url.username or url.password or url.fragment or len(nonce) != 32:
-        raise ValueError("invalid producer endpoint or challenge")
-    wire = _post(client, endpoint, json={"nonce": base64.b64encode(nonce).decode("ascii")})
+    _endpoint(endpoint)
+    if len(nonce) != 32:
+        raise InvocationError("invalid_context")
+    wire = _post(client, endpoint, budget_ms, json={"nonce": base64.b64encode(nonce).decode("ascii")})
     return snapshot_request_from_wire(context, bytes(wire), certificate_table, nonce,
                                       material_sha256, model_sha256)

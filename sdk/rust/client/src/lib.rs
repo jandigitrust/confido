@@ -273,7 +273,7 @@ pub async fn collect_snapshot(
 ) -> Result<Vec<u8>> {
     validate_endpoint(endpoint)?;
     if nonce.len() != 32 {
-        return Err("independent 32-byte challenge required".into());
+        return Err(InvocationError("invalid_context").into());
     }
     let body = serde_json::to_vec(&serde_json::json!({"nonce":base64::encode(nonce)}))?;
     let response = client
@@ -303,13 +303,43 @@ pub fn now_unix() -> Result<i64> {
 }
 
 fn validate_endpoint(endpoint: &str) -> Result<()> {
-    let url = reqwest::Url::parse(endpoint)?;
+    let url = reqwest::Url::parse(endpoint).map_err(|_| InvocationError("invalid_input"))?;
     if url.scheme() != "https"
         || !url.username().is_empty()
         || url.password().is_some()
         || url.fragment().is_some()
     {
-        return Err("explicit HTTPS endpoint without credentials/fragment required".into());
+        return Err(InvocationError("invalid_input").into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn local_contract_and_abi_failures_preserve_categories() {
+        for url in [
+            "http://example.com",
+            "https://user@example.com",
+            "https://example.com/#key",
+        ] {
+            let err = validate_endpoint(url).unwrap_err();
+            assert_eq!(
+                err.downcast_ref::<InvocationError>().unwrap().0,
+                "invalid_input"
+            );
+        }
+        let catalog: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../contracts/capabilities.json")).unwrap();
+        for (index, kind) in catalog["invocation_errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+        {
+            let err = status(index as u32 + 1).unwrap_err();
+            assert_eq!(err.downcast_ref::<InvocationError>().unwrap().0, kind);
+        }
+    }
 }
