@@ -4,6 +4,8 @@ Use the [project module and consumer matrix](../README.md), [public SDK examples
 and [native appraisal contract](architecture.md). The [strict profile](protocols/strict-snapshot.md)
 defines kernel semantics, VCEK validation options, assurance prerequisites and limits.
 
+The [current core qualification](qualification/consolidation.md) records the clean executable revision, archived and fresh JAN/Genoa runs, SDKs and release artifacts. [Machine results](qualification/consolidation.json) · [Release manifest](qualification/release-manifest.json)
+
 The [previous hardware qualification](qualification/strict-qualification.md) records archived and fresh challenges for both measured contexts and the final packaged artifacts.
 
 The [Genoa /2 record](qualification/genoa-qualification.md) describes its original
