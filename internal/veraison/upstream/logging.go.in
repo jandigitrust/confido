@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+package log
+
+import "go.uber.org/zap"
+
+// DisablePayloadLogging is an explicit application pre-concurrency choice
+// for this embedded Veraison runtime. Application loggers are independent.
+func DisablePayloadLogging() { logger = zap.NewNop().Sugar() }

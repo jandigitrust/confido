@@ -10,6 +10,10 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"github.com/jandigitrust/confido/contracts"
+	"github.com/jandigitrust/confido/internal/httpapi"
+	"github.com/jandigitrust/confido/internal/ima"
+	"github.com/jandigitrust/confido/internal/profiles/azurehcl"
 	"net/http"
 	"os"
 	"os/exec"
@@ -63,7 +67,7 @@ func refDigest(key uint64, alg int, data []byte) comid.Measurement {
 // triple is replaced. Collateral from the archive is subject to pinned ARK trust.
 func genoaConfig(t *testing.T, policy, reference, chain []byte) ([]byte, []byte, []byte) {
 	t.Helper()
-	if digest(policy) != genoaPolicy || digest(reference) != genoaReference {
+	if contracts.Digest(policy) != genoaPolicy || contracts.Digest(reference) != genoaReference {
 		t.Fatal("stage authority pin")
 	}
 	var p struct {
@@ -75,15 +79,15 @@ func genoaConfig(t *testing.T, policy, reference, chain []byte) ([]byte, []byte,
 		}
 	}
 	var baseline struct {
-		IMA []IMAEntry `json:"ima_measurements"`
-		PCR string     `json:"pcr10_sha256"`
+		IMA []ima.Entry `json:"ima_measurements"`
+		PCR string      `json:"pcr10_sha256"`
 	}
-	if json.Unmarshal(policy, &p) != nil || decode(reference, &baseline) != nil {
+	if json.Unmarshal(policy, &p) != nil || contracts.Decode(reference, &baseline) != nil {
 		t.Fatal("stage metadata")
 	}
 	ask, rest := pem.Decode(chain)
 	ark, rest := pem.Decode(rest)
-	if ask == nil || ark == nil || len(bytes.TrimSpace(rest)) != 0 || digest(ark.Bytes) != p.Platform.ARK {
+	if ask == nil || ark == nil || len(bytes.TrimSpace(rest)) != 0 || contracts.Digest(ark.Bytes) != p.Platform.ARK {
 		t.Fatal("stage ARK pin")
 	}
 	root, err := x509.ParseCertificate(ark.Bytes)
@@ -98,15 +102,15 @@ func genoaConfig(t *testing.T, policy, reference, chain []byte) ([]byte, []byte,
 	if err != nil || len(pcr) != 32 {
 		t.Fatal("PCR enrollment")
 	}
-	manifest, err := canonicalIMA(baseline.IMA, true)
+	manifest, err := ima.Canonical(baseline.IMA, true)
 	if err != nil {
 		t.Fatal("IMA enrollment")
 	}
-	logHash, _ := hex.DecodeString(digest(manifest))
+	logHash, _ := hex.DecodeString(contracts.Digest(manifest))
 	tc := p.Platform.TCB
 	packed := uint64(tc[0]) | uint64(tc[1])<<8 | uint64(tc[2])<<48 | uint64(tc[3])<<56
 	var cfg Configuration
-	if decode(configFixture(t, 0), &cfg) != nil {
+	if contracts.Decode(configFixture(t, 0), &cfg) != nil {
 		t.Fatal("template")
 	}
 	var rim corim.UnsignedCorim
@@ -138,7 +142,7 @@ func genoaConfig(t *testing.T, policy, reference, chain []byte) ([]byte, []byte,
 			launchRef := refDigest(641, 7, launch)
 			platform.Measurements.Values = []comid.Measurement{launchRef, tcb}
 			snap := platform
-			snap.Environment.Class = comid.NewClassOID(snapshotOID)
+			snap.Environment.Class = comid.NewClassOID(azurehcl.EnvironmentOID)
 			var entries comid.Measurement
 			entries.Key, _ = comid.NewMkeyUint(uint64(12))
 			entries.Val.RawValue = comid.NewRawValueFromBytes(manifest)
@@ -172,7 +176,7 @@ func qualifyGenoa(t *testing.T, selected string) {
 		t.Skip("private Genoa acceptance inputs required")
 	}
 	rawArchive := readPrivate(t, archive)
-	if digest(rawArchive) != "330d27102c47deba4807e2817a76255b6f44076d940106e0cb6d421b6e3d6a05" {
+	if contracts.Digest(rawArchive) != "330d27102c47deba4807e2817a76255b6f44076d940106e0cb6d421b6e3d6a05" {
 		t.Fatal("recorded archive identity")
 	}
 	var a struct {
@@ -188,7 +192,7 @@ func qualifyGenoa(t *testing.T, selected string) {
 	wantModel := genoaModel
 	if selected == StrictContext {
 		var c Configuration
-		if decode(cfg, &c) != nil {
+		if contracts.Decode(cfg, &c) != nil {
 			t.Fatal("configuration")
 		}
 		c.SchemaVersion, c.Model.ID = 4, StrictModel
@@ -214,7 +218,7 @@ func qualifyGenoa(t *testing.T, selected string) {
 	if engine.materialSHA256 != genoaMaterial || engine.modelSHA256 != wantModel {
 		t.Fatalf("stage material/model drift: %s", engine.modelSHA256)
 	}
-	h, err := NewHTTPHandler(engine, 4, 5*time.Second)
+	h, err := httpapi.NewHTTPHandler(engine, 4, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,8 +293,8 @@ func qualifyGenoa(t *testing.T, selected string) {
 				t.Fatal("admitted claims")
 			}
 			var facts struct {
-				Measurement    measurementComparison
-				Replay         replayResult
+				Measurement    ima.Comparison
+				Replay         ima.ReplayResult
 				Correspondence bool `json:"vcek_correspondence"`
 			}
 			if json.Unmarshal(ear.Claims.Submods["SEVSNP"].Annotations["confido_authenticated_v1"], &facts) != nil || !facts.Measurement.Exact || facts.Measurement.Boot != "match" {
@@ -319,7 +323,7 @@ func qualifyGenoa(t *testing.T, selected string) {
 					case "wrong_context":
 						exp["context"] = SnapshotContext
 					case "wrong_selection":
-						exp["model_sha256"] = digest(nil)
+						exp["model_sha256"] = contracts.Digest(nil)
 					case "expired":
 						exp["not_after"] = start - 1
 					case "unrelated_challenge":
@@ -335,11 +339,11 @@ func qualifyGenoa(t *testing.T, selected string) {
 					records = append(records, map[string]any{"source": "recorded EAR", "case": variant, "result": "result-admission failure"})
 				}
 			}
-			records = append(records, map[string]any{"source": source, "consumer": args[0], "verifier_public_key_sha256": digest(key.Public().(ed25519.PublicKey)), "native_status": outcome, "rust_admitted": true, "ear_sha256": digest([]byte(ear.Token)), "not_before": start, "not_after": end, "issued_at": ear.Claims.IAT, "wire_sha256": digest(wire), "nonce_sha256": digest(nonce), "request_sha256": digest(request), "material_sha256": engine.materialSHA256, "model_sha256": engine.modelSHA256, "measurement": facts.Measurement, "context": selected, "replay": facts.Replay, "vcek_correspondence": facts.Correspondence})
+			records = append(records, map[string]any{"source": source, "consumer": args[0], "verifier_public_key_sha256": contracts.Digest(key.Public().(ed25519.PublicKey)), "native_status": outcome, "rust_admitted": true, "ear_sha256": contracts.Digest([]byte(ear.Token)), "not_before": start, "not_after": end, "issued_at": ear.Claims.IAT, "wire_sha256": contracts.Digest(wire), "nonce_sha256": contracts.Digest(nonce), "request_sha256": contracts.Digest(request), "material_sha256": engine.materialSHA256, "model_sha256": engine.modelSHA256, "measurement": facts.Measurement, "context": selected, "replay": facts.Replay, "vcek_correspondence": facts.Correspondence})
 		}
 		var current Request
-		var original SnapshotEvidence
-		if decode(request, &current) != nil || decode(current.Evidence, &original) != nil {
+		var original azurehcl.SnapshotEvidence
+		if contracts.Decode(request, &current) != nil || contracts.Decode(current.Evidence, &original) != nil {
 			t.Fatal("prepared snapshot")
 		}
 		live := source == "fresh" && os.Getenv("CONFIDO_JAN_LIVE") == "1"
@@ -371,11 +375,11 @@ func qualifyGenoa(t *testing.T, selected string) {
 		if source == "recorded" {
 			for _, variant := range []string{"nonce", "certificate", "ima", "pcr", "signature", "wrong_reference", "selection", "context"} {
 				var r Request
-				if decode(request, &r) != nil {
+				if contracts.Decode(request, &r) != nil {
 					t.Fatal("request")
 				}
-				var ev SnapshotEvidence
-				if decode(r.Evidence, &ev) != nil {
+				var ev azurehcl.SnapshotEvidence
+				if contracts.Decode(r.Evidence, &ev) != nil {
 					t.Fatal("evidence")
 				}
 				use := engine
@@ -391,7 +395,7 @@ func qualifyGenoa(t *testing.T, selected string) {
 				case "signature":
 					ev.Signature[0] ^= 1
 				case "selection":
-					r.ModelSHA256 = digest([]byte("unapproved"))
+					r.ModelSHA256 = contracts.Digest([]byte("unapproved"))
 				case "context":
 					r.Context = SnapshotContext
 				case "wrong_reference":
@@ -444,13 +448,13 @@ func qualifyGenoa(t *testing.T, selected string) {
 					var v struct {
 						Verified    bool
 						Match       bool `json:"snapshot_reference_match"`
-						Measurement measurementComparison
+						Measurement ima.Comparison
 					}
 					if json.Unmarshal(facts, &v) != nil || !v.Verified || v.Match || !v.Measurement.Exact || v.Measurement.Boot != "match" || outcome != "contraindicated" {
 						t.Fatal("reference mutation missed OPA boundary")
 					}
 				}
-				records = append(records, map[string]any{"source": "recorded mutation", "case": variant, "native_status": outcome, "rust_admitted": true, "authenticated_measurement": facts != nil, "request_sha256": digest(raw), "material_sha256": r.MaterialSHA256})
+				records = append(records, map[string]any{"source": "recorded mutation", "case": variant, "native_status": outcome, "rust_admitted": true, "authenticated_measurement": facts != nil, "request_sha256": contracts.Digest(raw), "material_sha256": r.MaterialSHA256})
 			}
 		}
 
@@ -470,7 +474,7 @@ func alterPCRReference(t *testing.T, raw []byte) []byte {
 	t.Helper()
 	var cfg Configuration
 	var rim corim.UnsignedCorim
-	if decode(raw, &cfg) != nil || rim.FromCBOR(cfg.CoRIM) != nil {
+	if contracts.Decode(raw, &cfg) != nil || rim.FromCBOR(cfg.CoRIM) != nil {
 		t.Fatal("invalid original configuration")
 	}
 	changed := 0

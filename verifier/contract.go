@@ -1,26 +1,20 @@
-// Package veraison implements native SNP appraisal with upstream VTS and EAR.
+// Package verifier owns the immutable native appraisal engine.
 package verifier
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"io"
+	"github.com/jandigitrust/confido/contracts"
+	"github.com/jandigitrust/confido/internal/profiles/azurehcl"
 )
 
-const MaxBundle = 16 * 1024 * 1024
+const MaxBundle = contracts.MaxBundle
 const Context = "snp-platform-challenge/1"
 const ModelID = "snp-baseline/1"
 
-type Failure struct {
-	Kind string `json:"kind"`
-}
+type Failure = contracts.Failure
 
-func (f *Failure) Error() string { return "Native appraisal failure: " + f.Kind }
-func fail(kind string) error     { return &Failure{Kind: kind} }
-func internal() error            { return fail("internal") }
-func digest(b []byte) string     { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
+func fail(kind string) error { return contracts.Fail(kind) }
+func internal() error        { return fail("internal") }
 
 // Configuration is an operator-approved admission, never a peer evidence field.
 type Configuration struct {
@@ -44,14 +38,12 @@ type Request struct {
 	ModelSHA256    string          `json:"model_sha256"`
 }
 
-func decode(raw []byte, out any) error {
-	if len(raw) > MaxBundle {
-		return fail("resource_limit")
-	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if d.Decode(out) != nil || d.Decode(new(any)) != io.EOF {
-		return fail("invalid_input")
-	}
-	return nil
-}
+const SnapshotContext = azurehcl.SnapshotContext
+const SnapshotModel = azurehcl.SnapshotModel
+const SnapshotProfile = azurehcl.SnapshotProfile
+const MeasuredContext = azurehcl.MeasuredContext
+const MeasuredModel = azurehcl.MeasuredModel
+const MeasuredProfile = azurehcl.MeasuredProfile
+const StrictContext = azurehcl.StrictContext
+const StrictModel = azurehcl.StrictModel
+const StrictProfile = azurehcl.StrictProfile

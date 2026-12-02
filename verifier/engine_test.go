@@ -130,9 +130,7 @@ func TestUnsupportedContexts(t *testing.T) {
 }
 
 func TestMain(m *testing.M) {
-	if QuietUpstreamLogging() != nil {
-		os.Exit(2)
-	}
+	InitializeRuntime()
 	os.Exit(m.Run())
 }
 

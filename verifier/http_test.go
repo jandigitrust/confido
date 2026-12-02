@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"github.com/jandigitrust/confido/internal/httpapi"
 	"io"
 	"log"
 	"math/big"
@@ -50,7 +51,7 @@ func tlsHost(t *testing.T, h http.Handler) (*httptest.Server, *http.Client) {
 
 func TestHTTPContract(t *testing.T) {
 	e := testEngine(t, 0)
-	h, err := NewHTTPHandler(e, 1, 5*time.Second)
+	h, err := httpapi.NewHTTPHandler(e, 1, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,13 +89,17 @@ func TestHTTPContract(t *testing.T) {
 			t.Fatal("unsafe error")
 		}
 	}
-	h.slots <- struct{}{}
+	for i := 0; i < cap(e.slots); i++ {
+		e.slots <- struct{}{}
+	}
 	response, err := client.Post(server.URL+"/v3/appraise", "application/json", bytes.NewReader(encode(requestFixture(t, e))))
 	if err != nil {
 		t.Fatal("capacity request")
 	}
 	response.Body.Close()
-	<-h.slots
+	for i := 0; i < cap(e.slots); i++ {
+		<-e.slots
+	}
 	if response.StatusCode != 503 {
 		t.Fatal("capacity budget")
 	}
@@ -102,7 +107,7 @@ func TestHTTPContract(t *testing.T) {
 
 func TestHTTPBodyReadDeadline(t *testing.T) {
 	e := testEngine(t, 0)
-	h, _ := NewHTTPHandler(e, 1, 150*time.Millisecond)
+	h, _ := httpapi.NewHTTPHandler(e, 1, 150*time.Millisecond)
 	server, client := tlsHost(t, h)
 	reader, writer := io.Pipe()
 	defer reader.Close()

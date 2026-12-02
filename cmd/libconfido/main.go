@@ -31,7 +31,7 @@ var runtimeReady atomic.Bool
 
 //export confido_v2_runtime_init
 func confido_v2_runtime_init() C.uint32_t {
-	runtimeOnce.Do(func() { runtimeReady.Store(verifier.QuietUpstreamLogging() == nil) })
+	runtimeOnce.Do(func() { verifier.InitializeRuntime(); runtimeReady.Store(true) })
 	if runtimeReady.Load() {
 		return 0
 	}

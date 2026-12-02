@@ -12,6 +12,9 @@ import (
 	"encoding/pem"
 	"fmt"
 	"github.com/google/go-tpm/legacy/tpm2"
+	"github.com/jandigitrust/confido/contracts"
+	"github.com/jandigitrust/confido/internal/httpapi"
+	"github.com/jandigitrust/confido/internal/profiles/azurehcl"
 	"github.com/lestrrat-go/jwx/v3/jwk"
 	"github.com/veraison/services/vts/earsigner"
 	"io"
@@ -55,7 +58,7 @@ func TestSnapshotRustAdmission(t *testing.T) {
 	if jwk.Export(key, &pub) != nil {
 		t.Fatal("key export")
 	}
-	expected := map[string]any{"context": engine.context, "profile": ev.Profile, "nonce": base64.URLEncoding.EncodeToString(nonce), "request_sha256": digest(rawRequest), "evidence_sha256": digest(request.Evidence), "material_sha256": engine.materialSHA256, "model_sha256": engine.modelSHA256, "not_before": time.Now().Unix() - 60, "not_after": time.Now().Unix() + 60}
+	expected := map[string]any{"context": engine.context, "profile": ev.Profile, "nonce": base64.URLEncoding.EncodeToString(nonce), "request_sha256": contracts.Digest(rawRequest), "evidence_sha256": contracts.Digest(request.Evidence), "material_sha256": engine.materialSHA256, "model_sha256": engine.modelSHA256, "not_before": time.Now().Unix() - 60, "not_after": time.Now().Unix() + 60}
 	dir := t.TempDir()
 	for name, data := range map[string][]byte{"token": token, "key": pub, "expectation": encode(expected)} {
 		if os.WriteFile(filepath.Join(dir, name), data, 0600) != nil {
@@ -81,7 +84,7 @@ func TestSnapshotRustAdmission(t *testing.T) {
 	// A real native policy negative remains an authenticated applicable EAR.
 	badCfg := cfg
 	var configuration Configuration
-	decode(badCfg, &configuration)
+	contracts.Decode(badCfg, &configuration)
 	min := uint32(0xffffffff)
 	configuration.Model.MinimumGuestSVN = &min
 	negative, err := New(signer, encode(configuration))
@@ -95,7 +98,7 @@ func TestSnapshotRustAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected["request_sha256"] = digest(rawRequest)
+	expected["request_sha256"] = contracts.Digest(rawRequest)
 	expected["model_sha256"] = negative.modelSHA256
 	os.WriteFile(filepath.Join(dir, "token"), token, 0600)
 	os.WriteFile(filepath.Join(dir, "expectation"), encode(expected), 0600)
@@ -134,7 +137,7 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 
 // Exercise ordinary collection, request, expectation and EAR APIs. For a fresh
 // stage the mTLS test frontend forwards collection to the isolated JAN listener.
-func runSDKConsumers(t *testing.T, cfg []byte, ev SnapshotEvidence, nonce, originalWire []byte, live bool) map[string]any {
+func runSDKConsumers(t *testing.T, cfg []byte, ev azurehcl.SnapshotEvidence, nonce, originalWire []byte, live bool) map[string]any {
 	t.Helper()
 	cli, library := os.Getenv("CONFIDO_SNAPSHOT_CLI"), os.Getenv("CONFIDO_SNAPSHOT_LIBRARY")
 	_, private, err := ed25519.GenerateKey(rand.Reader)
@@ -154,7 +157,7 @@ func runSDKConsumers(t *testing.T, cfg []byte, ev SnapshotEvidence, nonce, origi
 	defer engine.Close()
 	r := Request{4, engine.context, nonce, encode(ev), engine.materialSHA256, engine.modelSHA256}
 	raw := encode(r)
-	expected := map[string]any{"context": engine.context, "profile": ev.Profile, "nonce": base64.URLEncoding.EncodeToString(nonce), "request_sha256": digest(raw), "evidence_sha256": digest(r.Evidence), "material_sha256": engine.materialSHA256, "model_sha256": engine.modelSHA256, "not_before": time.Now().Unix() - 60, "not_after": time.Now().Unix() + 60}
+	expected := map[string]any{"context": engine.context, "profile": ev.Profile, "nonce": base64.URLEncoding.EncodeToString(nonce), "request_sha256": contracts.Digest(raw), "evidence_sha256": contracts.Digest(r.Evidence), "material_sha256": engine.materialSHA256, "model_sha256": engine.modelSHA256, "not_before": time.Now().Unix() - 60, "not_after": time.Now().Unix() + 60}
 	if live {
 		start, err := strconv.ParseInt(os.Getenv("CONFIDO_GENOA_STARTED"), 10, 64)
 		if err != nil {
@@ -202,7 +205,7 @@ func runSDKConsumers(t *testing.T, cfg []byte, ev SnapshotEvidence, nonce, origi
 		}
 	}
 	files["wire"] = wire
-	handler, err := NewHTTPHandler(engine, 4, 5*time.Second)
+	handler, err := httpapi.NewHTTPHandler(engine, 4, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +325,7 @@ func runSDKConsumers(t *testing.T, cfg []byte, ev SnapshotEvidence, nonce, origi
 		}
 	}
 
-	outcomes := map[string]any{"rust": map[string]string{"request_sha256": digest(collected), "native": "affirming", "mtls": "affirming"}}
+	outcomes := map[string]any{"rust": map[string]string{"request_sha256": contracts.Digest(collected), "native": "affirming", "mtls": "affirming"}}
 	for name, env := range map[string]string{"python": "CONFIDO_SNAPSHOT_PYTHON", "wasm": "CONFIDO_SNAPSHOT_BROWSER_SDK"} {
 		if os.Getenv(env) == "" {
 			continue

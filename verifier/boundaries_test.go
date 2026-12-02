@@ -3,6 +3,7 @@ package verifier
 import (
 	"context"
 	"errors"
+	"github.com/jandigitrust/confido/contracts"
 	"os"
 	"testing"
 	"time"
@@ -21,17 +22,17 @@ import (
 func materialMutation(t *testing.T, change func(*corim.UnsignedCorim, *comid.Comid)) []byte {
 	t.Helper()
 	var cfg Configuration
-	if decode(configFixture(t, 0), &cfg) != nil {
-		t.Fatal("configuration decode")
+	if contracts.Decode(configFixture(t, 0), &cfg) != nil {
+		t.Fatal("configuration contracts.Decode")
 	}
 	var rim corim.UnsignedCorim
 	if rim.FromCBOR(cfg.CoRIM) != nil {
-		t.Fatal("CoRIM decode")
+		t.Fatal("CoRIM contracts.Decode")
 	}
 	for i := range rim.Tags {
 		var cm comid.Comid
 		if cm.FromCBOR(rim.Tags[i].Content) != nil {
-			t.Fatal("CoMID decode")
+			t.Fatal("CoMID contracts.Decode")
 		}
 		change(&rim, &cm)
 		raw, err := cm.ToCBOR()
@@ -55,7 +56,7 @@ func TestSignatureAndShape(t *testing.T) {
 			r := requestFixture(t, e)
 			var tsm tokens.TSMReport
 			if tsm.FromJSON(r.Evidence) != nil {
-				t.Fatal("TSM decode")
+				t.Fatal("TSM contracts.Decode")
 			}
 			switch variant {
 			case "signature":

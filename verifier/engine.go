@@ -7,17 +7,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jandigitrust/confido/contracts"
+	"github.com/jandigitrust/confido/internal/material"
+	"github.com/jandigitrust/confido/internal/profiles/azurehcl"
 	"log/slog"
 	"maps"
-	"net"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	embedded "github.com/jandigitrust/confido/internal/veraison"
 	"github.com/spf13/viper"
-	"github.com/veraison/corim/comid"
-	"github.com/veraison/corim/corim"
+
 	"github.com/veraison/ear"
 	"github.com/veraison/services/handler"
 	"github.com/veraison/services/kvstore"
@@ -28,18 +30,20 @@ import (
 	store "github.com/veraison/services/store-plugin/corim-store"
 	"github.com/veraison/services/vts/earsigner"
 	"github.com/veraison/services/vts/policymanager"
-	"github.com/veraison/services/vts/trustedservices"
 	"go.uber.org/zap"
 )
 
 // Engine owns immutable admitted material and model, and drains work on Close.
 // Stores and policy selections are independently initialized per engine.
 type Engine struct {
+	slots          chan struct{}
+	timeout        time.Duration
 	diagnostics    *slog.Logger
 	mu             sync.RWMutex
 	closed         bool
 	signer         earsigner.IEarSigner
 	material       *store.Store
+	endorsements   handler.IEndorsementStore
 	policies       *policymanager.PolicyManager
 	materialSHA256 string
 	modelSHA256    string
@@ -64,18 +68,27 @@ added_claims = {"model": "snp-baseline/1", "minimum_guest_svn": %d}
 // New admits only independently approved unsigned CoRIM. Signed third-party
 // manifests are rejected: parsing or insertion does not authenticate a publisher.
 func New(signer earsigner.IEarSigner, raw []byte) (*Engine, error) {
-	return NewWithLogger(signer, raw, nil)
+	return NewWithOptions(signer, raw, Options{Concurrency: DefaultConcurrency, Timeout: 30 * time.Second})
 }
 
-// NewWithLogger admits an engine with an application-owned category-only logger.
-// QuietUpstreamLogging must complete before any engine can be created.
-func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Logger) (*Engine, error) {
+// Options are fixed at construction. Diagnostics receive only error categories.
+const DefaultConcurrency = 16
+
+type Options struct {
+	Concurrency int
+	Timeout     time.Duration
+	Diagnostics *slog.Logger
+}
+
+func NewWithOptions(signer earsigner.IEarSigner, raw []byte, options Options) (*Engine, error) {
 	if !loggingReady.Load() {
 		return nil, fail("not_initialized")
 	}
-
+	if options.Concurrency < 1 || options.Concurrency > 256 || options.Timeout <= 0 || options.Timeout > 2*time.Minute {
+		return nil, fail("invalid_configuration")
+	}
 	var cfg Configuration
-	if err := decode(raw, &cfg); err != nil {
+	if err := contracts.Decode(raw, &cfg); err != nil {
 		return nil, err
 	}
 	snapshot := cfg.SchemaVersion == 2 && cfg.Model.ID == SnapshotModel
@@ -84,82 +97,18 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 	if (!snapshot && !measured && (cfg.SchemaVersion != 1 || cfg.Model.ID != ModelID)) || cfg.Model.MinimumGuestSVN == nil || len(cfg.CoRIM) == 0 {
 		return nil, fail("invalid_policy")
 	}
-	// This invokes the SNP profile's registered CoMID triple validators;
-	// SchemeImplementationWrapper.ValidateCorim is a no-op for this scheme.
-	rim, err := corim.UnmarshalAndValidateUnsignedCorimFromCBOR(cfg.CoRIM)
-	if err != nil {
-		return nil, fail("invalid_policy")
+	selectedContext := Context
+	if snapshot {
+		selectedContext = SnapshotContext
 	}
-	if rim.Profile == nil || rim.Profile.String() != sevsnp.ProfileString {
-		return nil, fail("invalid_policy")
+	if measured {
+		selectedContext = MeasuredContext
 	}
-	anchors, references := 0, 0
-	snapshotSubjects := map[string]bool{}
-	for _, tag := range rim.Tags {
-		if tag.Number != corim.ComidTag {
-			return nil, fail("invalid_policy")
-		}
-		var cm comid.Comid
-		if cm.FromCBOR(tag.Content) != nil {
-			return nil, fail("invalid_policy")
-		}
-		if cm.Triples.AttestVerifKeys != nil {
-			anchors += len(*cm.Triples.AttestVerifKeys)
-		}
-		if cm.Triples.ReferenceValues != nil {
-			references += len(cm.Triples.ReferenceValues.Values)
-			for _, ref := range cm.Triples.ReferenceValues.Values {
-				oid := ""
-				if ref.Environment.Class != nil && ref.Environment.Class.ClassID != nil {
-					oid, _ = ref.Environment.Class.ClassID.GetOID()
-				}
-				if (snapshot || measured) && oid == snapshotOID {
-					instance := ref.Environment.Instance
-					if instance == nil || instance.Type() != comid.BytesType || len(instance.Bytes()) != 48 {
-						return nil, fail("invalid_policy")
-					}
-					subject := string(instance.Bytes())
-					if snapshotSubjects[subject] {
-						return nil, fail("invalid_policy")
-					}
-					snapshotSubjects[subject] = true
-				}
-				if measured && oid != "1.3.6.1.4.1.3704.3.1" && oid != snapshotOID {
-					return nil, fail("invalid_policy")
-				}
-				floors := 0
-
-				launchMeasurement := false
-				for _, measurement := range ref.Measurements.Values {
-					if measurement.Key != nil {
-						key, err := measurement.Key.GetKeyUint()
-						if measured && oid != "" && oid != snapshotOID && err == nil && key == 647 {
-							if measurement.Val.SVN == nil {
-								return nil, fail("invalid_policy")
-							}
-							switch measurement.Val.SVN.Value.(type) {
-							case *comid.TaggedSVN, *comid.TaggedMinSVN:
-							default:
-								return nil, fail("invalid_policy")
-							}
-							floors++
-						}
-						if err == nil && key == 641 && measurement.Val.Digests != nil && len(*measurement.Val.Digests) > 0 {
-							launchMeasurement = true
-						}
-					}
-				}
-				if measured && oid != snapshotOID && floors != 1 {
-					return nil, fail("invalid_policy")
-				}
-				if !launchMeasurement {
-					return nil, fail("invalid_policy")
-				}
-			}
-		}
+	if strict {
+		selectedContext = StrictContext
 	}
-	if anchors == 0 || references == 0 || (snapshot || measured) && len(snapshotSubjects) == 0 {
-		return nil, fail("invalid_policy")
+	if err := material.Validate(cfg.CoRIM, selectedContext); err != nil {
+		return nil, err
 	}
 	if signer == nil {
 		return nil, internal()
@@ -182,7 +131,7 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 		st.Fini()
 		return nil, internal()
 	}
-	if err := st.AddCorimBytes(cfg.CoRIM, "native/SEVSNP", true); err != nil {
+	if err := st.AddCorimBytes(cfg.CoRIM, material.Namespace, true); err != nil {
 		st.Fini()
 		return nil, fail("invalid_policy")
 	}
@@ -199,7 +148,7 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 		return nil, internal()
 	}
 	rules := modelRules(*cfg.Model.MinimumGuestSVN)
-	selectedContext, selectedVersion := Context, 3
+	selectedVersion := 3
 	if snapshot || measured {
 		selectedContext, selectedVersion = SnapshotContext, 4
 		rules = strings.Replace(rules, "} else =", " evidence.confido_authenticated_v1.snapshot_verified == true\n evidence.confido_authenticated_v1.snapshot_reference_match == true\n} else =", 1)
@@ -217,7 +166,7 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 		st.Fini()
 		return nil, internal()
 	}
-	pol, err := ps.Add(policy.PolicyKey{TenantId: "native", Scheme: "SEVSNP", Name: "opa"}, cfg.Model.ID, "opa", rules)
+	pol, err := ps.Add(policy.PolicyKey{TenantId: material.Tenant, Scheme: material.Scheme, Name: "opa"}, cfg.Model.ID, "opa", rules)
 	if err != nil {
 		st.Fini()
 		return nil, internal()
@@ -226,7 +175,12 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 		st.Fini()
 		return nil, internal()
 	}
-	return &Engine{diagnostics: diagnostics, signer: signer, material: st, policies: pm, materialSHA256: digest(cfg.CoRIM), modelSHA256: digest([]byte(rules)), context: selectedContext, modelID: cfg.Model.ID, requestVersion: selectedVersion}, nil
+	endorsements, err := embedded.Store(st)
+	if err != nil {
+		st.Fini()
+		return nil, internal()
+	}
+	return &Engine{slots: make(chan struct{}, options.Concurrency), timeout: options.Timeout, diagnostics: options.Diagnostics, endorsements: endorsements, signer: signer, material: st, policies: pm, materialSHA256: contracts.Digest(cfg.CoRIM), modelSHA256: contracts.Digest([]byte(rules)), context: selectedContext, modelID: cfg.Model.ID, requestVersion: selectedVersion}, nil
 }
 
 // Close drains current invocations and releases the independently owned store.
@@ -281,17 +235,46 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 			e.diagnostics.Warn("appraisal invocation failed", "kind", kind)
 		}
 	}()
-	e.mu.RLock()
+	if !e.mu.TryRLock() {
+		return nil, fail("closed")
+	}
 	defer e.mu.RUnlock()
 	if e.closed {
+		return nil, fail("closed")
+	}
+	ctx, cancel := context.WithTimeout(ctx, e.timeout)
+	defer cancel()
+	defer func() {
+		if why := ctx.Err(); why != nil {
+			output = nil
+			if errors.Is(why, context.DeadlineExceeded) {
+				err = fail("deadline")
+			} else {
+				err = fail("cancelled")
+			}
+		}
+		if err != nil && e.diagnostics != nil {
+			var typed *Failure
+			if errors.As(err, &typed) {
+				e.diagnostics.Warn("appraisal invocation failed", "kind", typed.Kind)
+			}
+		}
+	}()
+	if ctx.Err() != nil {
 		return nil, internal()
+	}
+	select {
+	case e.slots <- struct{}{}:
+		defer func() { <-e.slots }()
+	default:
+		return nil, fail("capacity")
 	}
 	if len(raw) > MaxBundle {
 		return nil, fail("resource_limit")
 	}
 	raw = bytes.Clone(raw)
 	var request Request
-	if err := decode(raw, &request); err != nil {
+	if err := contracts.Decode(raw, &request); err != nil {
 		return nil, err
 	}
 	if request.SchemaVersion != e.requestVersion {
@@ -312,8 +295,8 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 	}
 	// Stock PolicyManager deliberately permits absence. This native context does
 	// not: require the exact admitted active policy before starting appraisal.
-	pol, err := e.policies.Store.GetActive(policy.PolicyKey{TenantId: "native", Scheme: "SEVSNP", Name: "opa"})
-	if err != nil || digest([]byte(pol.Rules)) != e.modelSHA256 {
+	pol, err := e.policies.Store.GetActive(policy.PolicyKey{TenantId: material.Tenant, Scheme: material.Scheme, Name: "opa"})
+	if err != nil || contracts.Digest([]byte(pol.Rules)) != e.modelSHA256 {
 		return nil, internal()
 	}
 	if ctx.Err() != nil {
@@ -322,9 +305,9 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 	base := handler.MustNewSchemeImplementationWrapper(sevsnp.Descriptor, sevsnp.NewImplementation())
 	var scheme handler.ISchemeHandler = &scopedScheme{ISchemeHandler: base, data: request.Evidence}
 	if e.requestVersion == 4 {
-		scheme = &snapshotScheme{measured: e.context == MeasuredContext || e.context == StrictContext, strict: e.context == StrictContext, ISchemeHandler: base, raw: request.Evidence, nonce: request.Nonce, store: e.material}
+		scheme = azurehcl.New(e.context, base, request.Evidence, request.Nonce)
 	}
-	association := map[string]any{"context": e.context, "request_sha256": digest(raw), "evidence_sha256": digest(request.Evidence), "material_sha256": e.materialSHA256, "model_sha256": e.modelSHA256}
+	association := map[string]any{"context": e.context, "request_sha256": contracts.Digest(raw), "evidence_sha256": contracts.Digest(request.Evidence), "material_sha256": e.materialSHA256, "model_sha256": e.modelSHA256}
 	if e.requestVersion == 4 {
 		association["profile"] = SnapshotProfile
 		association["coverage"] = "SNP-v2/HCL/RSA-SHA256; enrolled PCR10 and exact IMA snapshot; no replay or TLS ownership"
@@ -341,29 +324,12 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 	}
 	associationKey := fmt.Sprintf("confido-native-v%d", e.requestVersion)
 	signer := associationSigner{e.signer, association, associationKey}
-	vts := trustedservices.NewGRPC(embedded.Registry[handler.ISchemeHandler]{Value: scheme}, embedded.Registry[handler.IEndorsementStorePlugin]{Value: e.material}, e.policies, signer, nil, []string{e.material.GetName()}, zap.NewNop().Sugar()).(*trustedservices.GRPC)
-	// Pinned VTS exposes store initialization only through Init, which requires
-	// a real dialstring. Its temporary listener is never served.
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, internal()
-	}
-	address := listener.Addr().String()
-	_ = listener.Close()
-	config := viper.New()
-	config.Set("server-addr", address)
-	config.Set("listen-addr", address)
-	config.Set("tls", false)
-	if vts.Init(config) != nil {
-		return nil, internal()
-	}
-	_ = vts.Socket.Close()
-	defer vts.Server.Stop()
+	vts := embedded.Appraiser(scheme, e.endorsements, e.policies, signer)
 	mediaType := sevsnp.EvidenceMediaTypeTSMJson
 	if e.requestVersion == 4 {
-		mediaType = SnapshotMediaType
+		mediaType = azurehcl.SnapshotMediaType
 	}
-	response, err := vts.GetAttestation(ctx, &proto.AttestationToken{TenantId: "native", Data: request.Evidence, MediaType: mediaType, Nonce: request.Nonce})
+	response, err := vts.GetAttestation(ctx, &proto.AttestationToken{TenantId: material.Tenant, Data: request.Evidence, MediaType: mediaType, Nonce: request.Nonce})
 	if err != nil || response == nil || ctx.Err() != nil {
 		return nil, internal()
 	}
@@ -405,3 +371,5 @@ func (e *Engine) Selection() map[string]any {
 	}
 	return selection
 }
+
+func (e *Engine) RequestVersion() int { return e.requestVersion }

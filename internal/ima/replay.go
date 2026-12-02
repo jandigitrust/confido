@@ -1,4 +1,4 @@
-package verifier
+package ima
 
 import (
 	"bytes"
@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-type replayResult struct {
+type ReplayResult struct {
 	Method    string `json:"method"`
 	Bank      string `json:"bank"`
 	Initial   string `json:"initial"`
@@ -21,7 +21,7 @@ type replayResult struct {
 
 // Linux v6.8 ima-ng on little-endian x86. JAN wire-v1 exposes the ASCII
 // filename token, not arbitrary binary names. Never repair an ambiguous token.
-func imaNGData(e IMAEntry) ([]byte, bool) {
+func TemplateData(e Entry) ([]byte, bool) {
 	if e.PCR != 10 || e.Template != "ima-ng" || e.Algorithm != "sha256" ||
 		e.Filename == "" || len(e.Filename) > 4096 || e.Name != path.Base(e.Filename) ||
 		strings.HasSuffix(e.Filename, "/") || strings.IndexFunc(e.Filename, func(r rune) bool { return r <= ' ' || r > '~' }) >= 0 {
@@ -40,14 +40,14 @@ func imaNGData(e IMAEntry) ([]byte, bool) {
 	return append(data, 0), true
 }
 
-func replayIMA(entries []IMAEntry, target []byte) replayResult {
-	out := replayResult{Method: "linux-ima-ng-le/1", Bank: "sha256-pcr10", Initial: "cold-boot-zero", Status: "unsupported_event"}
+func Replay(entries []Entry, target []byte) ReplayResult {
+	out := ReplayResult{Method: "linux-ima-ng-le/1", Bank: "sha256-pcr10", Initial: "cold-boot-zero", Status: "unsupported_event"}
 	if len(entries) == 0 || len(entries) > 4096 {
 		return out
 	}
 	var pcr [sha256.Size]byte
 	for _, e := range entries {
-		data, ok := imaNGData(e)
+		data, ok := TemplateData(e)
 		if !ok {
 			return out
 		}

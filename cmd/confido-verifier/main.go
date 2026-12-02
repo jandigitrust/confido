@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"flag"
 	"fmt"
+	"github.com/jandigitrust/confido/internal/httpapi"
 	"io"
 	"log"
 	"log/slog"
@@ -29,9 +30,7 @@ func main() {
 
 // run validates operator configuration and drains engine work on termination.
 func run() error {
-	if verifier.QuietUpstreamLogging() != nil {
-		return fmt.Errorf("logging initialization failed")
-	}
+	verifier.InitializeRuntime()
 	listen := flag.String("listen", "127.0.0.1:8443", "HTTPS listen address")
 	cert := flag.String("tls-cert", "", "server certificate file")
 	key := flag.String("tls-key", "", "server private key file")
@@ -64,12 +63,12 @@ func run() error {
 	if err != nil || len(configBytes) > verifier.MaxBundle {
 		return fmt.Errorf("invalid native admission configuration")
 	}
-	engine, err := verifier.NewWithLogger(signer, configBytes, slog.Default())
+	engine, err := verifier.NewWithOptions(signer, configBytes, verifier.Options{Concurrency: *concurrency, Timeout: *timeout, Diagnostics: slog.Default()})
 	if err != nil {
 		return err
 	}
 	defer engine.Close()
-	handler, err := verifier.NewHTTPHandler(engine, *concurrency, *timeout)
+	handler, err := httpapi.NewHTTPHandler(engine, *concurrency, *timeout)
 	if err != nil {
 		return err
 	}

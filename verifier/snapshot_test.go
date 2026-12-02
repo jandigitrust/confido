@@ -13,6 +13,9 @@ import (
 	"encoding/pem"
 	"fmt"
 	"github.com/google/go-sev-guest/kds"
+	"github.com/jandigitrust/confido/contracts"
+	"github.com/jandigitrust/confido/internal/ima"
+	"github.com/jandigitrust/confido/internal/profiles/azurehcl"
 	"testing"
 	"time"
 
@@ -30,13 +33,13 @@ import (
 
 // All keys and platform statements belong to an explicit synthetic trust domain.
 // The operator enrolls its ARK through the actual CoRIM path, without bypasses.
-func snapshotFixture(t *testing.T) ([]byte, SnapshotEvidence, []byte) {
+func snapshotFixture(t *testing.T) ([]byte, azurehcl.SnapshotEvidence, []byte) {
 	return makeSnapshot(t, false, nil)
 }
-func makeSnapshot(t *testing.T, measured bool, change func(*SnapshotEvidence)) ([]byte, SnapshotEvidence, []byte) {
+func makeSnapshot(t *testing.T, measured bool, change func(*azurehcl.SnapshotEvidence)) ([]byte, azurehcl.SnapshotEvidence, []byte) {
 	return signedSnapshot(t, measured, change, tpm2.AlgSHA256)
 }
-func signedSnapshot(t *testing.T, measured bool, change func(*SnapshotEvidence), bank tpm2.Algorithm) ([]byte, SnapshotEvidence, []byte) {
+func signedSnapshot(t *testing.T, measured bool, change func(*azurehcl.SnapshotEvidence), bank tpm2.Algorithm) ([]byte, azurehcl.SnapshotEvidence, []byte) {
 	return signFixture(t, measured, change, bank, nil)
 }
 
@@ -46,7 +49,7 @@ type strictFixture struct {
 	floor         uint64
 }
 
-func signFixture(t *testing.T, measured bool, change func(*SnapshotEvidence), bank tpm2.Algorithm, strict *strictFixture) ([]byte, SnapshotEvidence, []byte) {
+func signFixture(t *testing.T, measured bool, change func(*azurehcl.SnapshotEvidence), bank tpm2.Algorithm, strict *strictFixture) ([]byte, azurehcl.SnapshotEvidence, []byte) {
 	t.Helper()
 	ak, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -121,14 +124,14 @@ func signFixture(t *testing.T, measured bool, change func(*SnapshotEvidence), ba
 	// Reuse an ephemeral test certificate as snapshot data, not a TLS assertion.
 	server, _ := tlsHost(t, nil)
 	certificate := server.TLS.Certificates[0].Certificate[0]
-	ev := SnapshotEvidence{Profile: SnapshotProfile, HCL: hcl, Certificates: table, Certificate: certificate, IMA: []IMAEntry{{Name: "boot_aggregate", PCR: 10, TemplateHash: string(bytes.Repeat([]byte("0"), 64)), Template: "ima-ng", Algorithm: "sha256", FileHash: string(bytes.Repeat([]byte("0"), 64)), Filename: "boot_aggregate"}}}
+	ev := azurehcl.SnapshotEvidence{Profile: SnapshotProfile, HCL: hcl, Certificates: table, Certificate: certificate, IMA: []ima.Entry{{Name: "boot_aggregate", PCR: 10, TemplateHash: string(bytes.Repeat([]byte("0"), 64)), Template: "ima-ng", Algorithm: "sha256", FileHash: string(bytes.Repeat([]byte("0"), 64)), Filename: "boot_aggregate"}}}
 	for i := 0; i < 11; i++ {
 		ev.PCRs = append(ev.PCRs, bytes.Repeat([]byte{byte(i)}, 32))
 	}
 	nonce := bytes.Repeat([]byte{7}, 32)
 	if measured {
 		ev.Profile = MeasuredProfile
-		ev.IMA[0].FileHash = digest(bytes.Join(ev.PCRs[:10], nil))
+		ev.IMA[0].FileHash = contracts.Digest(bytes.Join(ev.PCRs[:10], nil))
 		ev.IMA[0].TemplateHash = ev.IMA[0].TemplateHash[:40]
 		for _, name := range []string{"a.ko", "b.ko"} {
 			entry := ev.IMA[0]
@@ -141,7 +144,7 @@ func signFixture(t *testing.T, measured bool, change func(*SnapshotEvidence), ba
 		ev.Profile = StrictProfile
 		pcr := make([]byte, 32)
 		for i, entry := range ev.IMA {
-			data, ok := imaNGData(entry)
+			data, ok := ima.TemplateData(entry)
 			if !ok {
 				t.Fatal("strict fixture entry")
 			}
@@ -158,7 +161,7 @@ func signFixture(t *testing.T, measured bool, change func(*SnapshotEvidence), ba
 		enrolledPCR = bytes.Clone(ev.PCRs[10])
 		change = nil
 	}
-	baseline, err := canonicalIMA(ev.IMA, measured)
+	baseline, err := ima.Canonical(ev.IMA, measured)
 	if err != nil {
 		t.Fatal("baseline")
 	}
@@ -206,7 +209,7 @@ func signFixture(t *testing.T, measured bool, change func(*SnapshotEvidence), ba
 	}
 	ref.Environment.Instance, _ = comid.NewBytesInstance(raw[144:192])
 	var cfg Configuration
-	decode(configFixture(t, 0), &cfg)
+	contracts.Decode(configFixture(t, 0), &cfg)
 	var rim corim.UnsignedCorim
 	rim.FromCBOR(cfg.CoRIM)
 	for i := range rim.Tags {
@@ -229,9 +232,9 @@ func signFixture(t *testing.T, measured bool, change func(*SnapshotEvidence), ba
 			}
 			cm.Triples.ReferenceValues.Values = []comid.ValueTriple{*ref}
 			snap := *ref
-			snap.Environment.Class = comid.NewClassOID(snapshotOID)
+			snap.Environment.Class = comid.NewClassOID(azurehcl.EnvironmentOID)
 			snap.Measurements.Values = append([]comid.Measurement(nil), ref.Measurements.Values...)
-			// Clone a valid digest measurement, assigning explicit snapshot reference keys.
+			// Clone a valid contracts.Digest measurement, assigning explicit snapshot reference keys.
 			for _, pair := range []struct {
 				key   uint64
 				value []byte
@@ -288,7 +291,7 @@ func TestAttestedSnapshot(t *testing.T) {
 	_, other, _ := snapshotFixture(t)
 	for _, variant := range []string{"hcl", "report_key", "report_signature", "signature", "certificate", "log", "pcr", "nonce", "material", "model"} {
 		t.Run(variant, func(t *testing.T) {
-			var altered SnapshotEvidence
+			var altered azurehcl.SnapshotEvidence
 			json.Unmarshal(encode(ev), &altered)
 			r := request
 			r.Nonce = bytes.Clone(nonce)
@@ -337,7 +340,7 @@ func TestAttestedSnapshot(t *testing.T) {
 func TestSnapshotReferenceAppraisal(t *testing.T) {
 	cfg, ev, nonce := snapshotFixture(t)
 	var configuration Configuration
-	if decode(cfg, &configuration) != nil {
+	if contracts.Decode(cfg, &configuration) != nil {
 		t.Fatal("configuration")
 	}
 	var rim corim.UnsignedCorim
@@ -428,16 +431,16 @@ func TestMeasuredSnapshot(t *testing.T) {
 	cases := []struct {
 		name, boot string
 		exact      bool
-		change     func(*SnapshotEvidence)
+		change     func(*azurehcl.SnapshotEvidence)
 	}{
 		{"positive", "match", true, nil},
-		{"boot_pcr", "mismatch", true, func(e *SnapshotEvidence) { e.PCRs[9][0] ^= 1 }},
-		{"absent", "missing", false, func(e *SnapshotEvidence) { e.IMA = e.IMA[1:] }},
-		{"ambiguous", "ambiguous", false, func(e *SnapshotEvidence) { e.IMA = append(e.IMA, e.IMA[0]) }},
-		{"missing_suffix", "match", false, func(e *SnapshotEvidence) { e.IMA = e.IMA[:2] }},
-		{"extra_duplicate", "match", false, func(e *SnapshotEvidence) { e.IMA = append(e.IMA, e.IMA[2]) }},
-		{"order", "match", false, func(e *SnapshotEvidence) { e.IMA[2], e.IMA[1] = e.IMA[1], e.IMA[2] }},
-		{"content", "match", false, func(e *SnapshotEvidence) { e.IMA[1].Filename = "different" }},
+		{"boot_pcr", "mismatch", true, func(e *azurehcl.SnapshotEvidence) { e.PCRs[9][0] ^= 1 }},
+		{"absent", "missing", false, func(e *azurehcl.SnapshotEvidence) { e.IMA = e.IMA[1:] }},
+		{"ambiguous", "ambiguous", false, func(e *azurehcl.SnapshotEvidence) { e.IMA = append(e.IMA, e.IMA[0]) }},
+		{"missing_suffix", "match", false, func(e *azurehcl.SnapshotEvidence) { e.IMA = e.IMA[:2] }},
+		{"extra_duplicate", "match", false, func(e *azurehcl.SnapshotEvidence) { e.IMA = append(e.IMA, e.IMA[2]) }},
+		{"order", "match", false, func(e *azurehcl.SnapshotEvidence) { e.IMA[2], e.IMA[1] = e.IMA[1], e.IMA[2] }},
+		{"content", "match", false, func(e *azurehcl.SnapshotEvidence) { e.IMA[1].Filename = "different" }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -450,7 +453,7 @@ func TestMeasuredSnapshot(t *testing.T) {
 			r := Request{4, MeasuredContext, nonce, encode(ev), engine.materialSHA256, engine.modelSHA256}
 			app := verifyEAR(t, engine, r).Submods["SEVSNP"]
 			var facts struct {
-				Measurement measurementComparison `json:"measurement"`
+				Measurement ima.Comparison `json:"measurement"`
 			}
 			if app.VeraisonAnnotatedEvidence == nil || json.Unmarshal(encode((*app.VeraisonAnnotatedEvidence)["confido_authenticated_v1"]), &facts) != nil {
 				t.Fatal("authenticated comparison missing")
@@ -491,7 +494,7 @@ func TestMeasuredUnsupportedEncoding(t *testing.T) {
 			if variant == "sha1_bank" {
 				bank = tpm2.AlgSHA1
 			}
-			cfg, ev, nonce := signedSnapshot(t, true, func(e *SnapshotEvidence) {
+			cfg, ev, nonce := signedSnapshot(t, true, func(e *azurehcl.SnapshotEvidence) {
 				if variant == "sha1_file" {
 					e.IMA[0].Algorithm = "sha1"
 					e.IMA[0].FileHash = e.IMA[0].FileHash[:40]

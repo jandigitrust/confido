@@ -4,24 +4,24 @@ import "github.com/veraison/services/plugin"
 
 // registry supplies one statically linked plugin to VTS's normal manager
 // interface. No runtime discovery, provisioning or operator policy switching.
-type Registry[T plugin.IPluggable] struct{ Value T }
+type registry[T plugin.IPluggable] struct{ value T }
 
-func (r Registry[T]) Init(string, *plugin.RPCChannel[T]) error { return nil }
-func (r Registry[T]) Close() error                             { return r.Value.Fini() }
-func (r Registry[T]) GetRegisteredAttestationSchemes() []string {
-	return []string{r.Value.GetAttestationScheme()}
+func (r registry[T]) Init(string, *plugin.RPCChannel[T]) error { return nil }
+func (r registry[T]) Close() error                             { return r.value.Fini() }
+func (r registry[T]) GetRegisteredAttestationSchemes() []string {
+	return []string{r.value.GetAttestationScheme()}
 }
-func (r Registry[T]) GetRegisteredMediaTypesByCategory(category string) []string {
-	return r.Value.GetSupportedMediaTypes()[category]
+func (r registry[T]) GetRegisteredMediaTypesByCategory(category string) []string {
+	return r.value.GetSupportedMediaTypes()[category]
 }
-func (r Registry[T]) GetRegisteredMediaTypes() []string {
+func (r registry[T]) GetRegisteredMediaTypes() []string {
 	var result []string
-	for _, values := range r.Value.GetSupportedMediaTypes() {
+	for _, values := range r.value.GetSupportedMediaTypes() {
 		result = append(result, values...)
 	}
 	return result
 }
-func (r Registry[T]) IsRegisteredMediaType(mediaType string) bool {
+func (r registry[T]) IsRegisteredMediaType(mediaType string) bool {
 	for _, value := range r.GetRegisteredMediaTypes() {
 		if value == mediaType {
 			return true
@@ -29,23 +29,23 @@ func (r Registry[T]) IsRegisteredMediaType(mediaType string) bool {
 	}
 	return false
 }
-func (r Registry[T]) LookupByName(name string) (T, error) {
-	if name == r.Value.GetName() {
-		return r.Value, nil
+func (r registry[T]) LookupByName(name string) (T, error) {
+	if name == r.value.GetName() {
+		return r.value, nil
 	}
 	var zero T
 	return zero, plugin.ErrNotFound
 }
-func (r Registry[T]) LookupByAttestationScheme(name string) (T, error) {
-	if name == r.Value.GetAttestationScheme() {
-		return r.Value, nil
+func (r registry[T]) LookupByAttestationScheme(name string) (T, error) {
+	if name == r.value.GetAttestationScheme() {
+		return r.value, nil
 	}
 	var zero T
 	return zero, plugin.ErrNotFound
 }
-func (r Registry[T]) LookupByMediaType(mediaType string) (T, error) {
+func (r registry[T]) LookupByMediaType(mediaType string) (T, error) {
 	if r.IsRegisteredMediaType(mediaType) {
-		return r.Value, nil
+		return r.value, nil
 	}
 	var zero T
 	return zero, plugin.ErrNotFound

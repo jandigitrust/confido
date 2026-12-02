@@ -1,4 +1,4 @@
-package verifier
+package azurehcl
 
 // The Azure HCL adapter authenticates a bounded enrolled-PCR snapshot. It owns
 // format/transcript joins only; maintained libraries own SNP and TPM crypto.
@@ -11,6 +11,9 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/jandigitrust/confido/contracts"
+	"github.com/jandigitrust/confido/internal/ima"
+
 	"math/big"
 	"time"
 
@@ -42,28 +45,17 @@ const StrictContext = "attested-snapshot/3"
 const StrictProfile = "azure-hcl-rsa-sha256-ima-replay-vcek/3"
 const StrictModel = "snapshot-baseline/3"
 const SnapshotMediaType = "application/vnd.confido.attested-snapshot-v1+json"
-const snapshotOID = "1.3.6.1.4.1.57264.1.19.1"
+const EnvironmentOID = "1.3.6.1.4.1.57264.1.19.1"
 
-// IMAEntry follows Evidence wire-v1 field order for its canonical transcript.
-// This profile deliberately bounds strings to printable ASCII (no Unicode drift).
-type IMAEntry struct {
-	Name         string `json:"name"`
-	PCR          uint32 `json:"PCR"`
-	TemplateHash string `json:"template_hash"`
-	Template     string `json:"ima_template"`
-	Algorithm    string `json:"filedata_alg"`
-	FileHash     string `json:"filedata_hash"`
-	Filename     string `json:"filename_hint"`
-}
 type SnapshotEvidence struct {
-	Profile      string     `json:"profile"`
-	HCL          []byte     `json:"hcl"`
-	Certificates []byte     `json:"certificates"` // original AMD certificate table
-	Certificate  []byte     `json:"certificate_der"`
-	Message      []byte     `json:"quote_message"`
-	Signature    []byte     `json:"quote_signature"` // RSASSA bytes, not TPMT_SIGNATURE
-	PCRs         [][]byte   `json:"sha256_pcrs"`     // contiguous indices 0..N-1, 11..24
-	IMA          []IMAEntry `json:"ima"`
+	Profile      string      `json:"profile"`
+	HCL          []byte      `json:"hcl"`
+	Certificates []byte      `json:"certificates"` // original AMD certificate table
+	Certificate  []byte      `json:"certificate_der"`
+	Message      []byte      `json:"quote_message"`
+	Signature    []byte      `json:"quote_signature"` // RSASSA bytes, not TPMT_SIGNATURE
+	PCRs         [][]byte    `json:"sha256_pcrs"`     // contiguous indices 0..N-1, 11..24
+	IMA          []ima.Entry `json:"ima"`
 }
 type snapshotScheme struct {
 	handler.ISchemeHandler
@@ -75,60 +67,22 @@ type snapshotScheme struct {
 	report   []byte
 	ak       *rsa.PublicKey
 	nonce    []byte
-	store    handler.IEndorsementStorePlugin
-	facts    map[string]any
+	facts    *snapshotFacts
 }
 
+// New creates one handler for one request. VTS owns the appraisal sequence.
+func New(context string, base handler.ISchemeHandler, raw, nonce []byte) *snapshotScheme {
+	return &snapshotScheme{ISchemeHandler: base, raw: raw, nonce: nonce, measured: context == MeasuredContext || context == StrictContext, strict: context == StrictContext}
+}
 func badSnapshot() error { return handler.BadEvidence("invalid attested snapshot") }
 
 // The composite input is not a TSM report. Advertise its own private VTS media
 // type; only the explicitly constructed SNP child uses the stock TSM type.
-func (*snapshotScheme) GetSupportedMediaTypes() map[string][]string {
-	return map[string][]string{"verification": {SnapshotMediaType}}
+func (s *snapshotScheme) GetSupportedMediaTypes() map[string][]string {
+	return map[string][]string{"verification": {SnapshotMediaType}, "provisioning": s.GetSupportedProvisioningMediaTypes()}
 }
 func (*snapshotScheme) GetSupportedVerificationMediaTypes() []string {
 	return []string{SnapshotMediaType}
-}
-func canonicalIMA(entries []IMAEntry, measured bool) ([]byte, error) {
-	if len(entries) == 0 || len(entries) > 4096 {
-		return nil, badSnapshot()
-	}
-	for _, entry := range entries {
-		if entry.PCR != 10 || entry.Template != "ima-ng" || entry.Algorithm != "sha256" {
-			return nil, badSnapshot()
-		}
-		for _, value := range []string{entry.Name, entry.TemplateHash, entry.Template, entry.Algorithm, entry.FileHash, entry.Filename} {
-			if len(value) > 4096 {
-				return nil, badSnapshot()
-			}
-			for _, c := range []byte(value) {
-				if c < 32 || c > 126 {
-					return nil, badSnapshot()
-				}
-			}
-		}
-		templateSize := 32
-		if measured {
-			templateSize = 20
-		}
-		for i, value := range []string{entry.TemplateHash, entry.FileHash} {
-			size := 32
-			if i == 0 {
-				size = templateSize
-			}
-			decoded, err := hex.DecodeString(value)
-			if err != nil || len(decoded) != size {
-				return nil, badSnapshot()
-			}
-		}
-	}
-	var out bytes.Buffer
-	encoder := json.NewEncoder(&out)
-	encoder.SetEscapeHTML(false)
-	if encoder.Encode(entries) != nil {
-		return nil, badSnapshot()
-	}
-	return bytes.TrimSuffix(out.Bytes(), []byte{'\n'}), nil
 }
 func (s *snapshotScheme) prepare() error {
 	profile := SnapshotProfile
@@ -138,7 +92,7 @@ func (s *snapshotScheme) prepare() error {
 	if s.strict {
 		profile = StrictProfile
 	}
-	if decode(s.raw, &s.evidence) != nil || s.evidence.Profile != profile {
+	if contracts.Decode(s.raw, &s.evidence) != nil || s.evidence.Profile != profile {
 		return badSnapshot()
 	}
 	b := s.evidence.HCL
@@ -215,16 +169,48 @@ func (s *snapshotScheme) GetTrustAnchorIDs(e *appraisal.Evidence) (ids []*comid.
 func (s *snapshotScheme) ExtractClaims(e *appraisal.Evidence, a []*comid.KeyTriple) (map[string]any, error) {
 	return s.ISchemeHandler.ExtractClaims(s.child(e), a)
 }
+
+// VTS resolves both environments through its ordinary exact reference query.
+func (s *snapshotScheme) GetReferenceValueIDs(anchors []*comid.KeyTriple, claims map[string]any) ([]*comid.Environment, error) {
+	ids, err := s.ISchemeHandler.GetReferenceValueIDs(anchors, claims)
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) != 1 || ids[0] == nil || ids[0].Instance == nil || ClassOID(*ids[0]) != platformOID {
+		return nil, badSnapshot()
+	}
+	return append(ids, &comid.Environment{Class: comid.NewClassOID(EnvironmentOID), Instance: ids[0].Instance}), nil
+}
+
+type snapshotFacts struct {
+	Verified         bool              `json:"verified"`
+	SnapshotVerified bool              `json:"snapshot_verified"`
+	ReferenceMatch   bool              `json:"snapshot_reference_match"`
+	GuestSVN         uint32            `json:"guest_svn"`
+	VMPL             uint32            `json:"vmpl"`
+	Debug            bool              `json:"debug"`
+	Migration        bool              `json:"migration"`
+	Profile          string            `json:"profile"`
+	Subject          string            `json:"subject_sha256"`
+	Certificate      string            `json:"certificate_sha256"`
+	Log              string            `json:"snapshot_sha256"`
+	Expectation      string            `json:"expectation_sha256"`
+	Coverage         string            `json:"coverage"`
+	Measurement      *ima.Comparison   `json:"measurement,omitempty"`
+	Replay           *ima.ReplayResult `json:"replay,omitempty"`
+	Correspondence   bool              `json:"vcek_correspondence,omitempty"`
+}
+
 func (s *snapshotScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, a []*comid.KeyTriple, _ []*comid.ValueTriple) error {
 	// HCL has a metadata commitment, not the caller nonce used by the stock
 	// standalone scheme. Use its maintained verification dependency explicitly.
 	key, err := common.ExtractOneVerifKey(a)
 	if err != nil {
-		return internal()
+		return contracts.Fail("internal")
 	}
 	ark, err := trust.ParseCert([]byte(key.String()))
 	if err != nil {
-		return internal()
+		return contracts.Fail("internal")
 	}
 	var table abi.CertTable
 	if table.Unmarshal(s.evidence.Certificates) != nil {
@@ -292,11 +278,11 @@ func (s *snapshotScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, a []*c
 	if _, err = x509.ParseCertificate(s.evidence.Certificate); err != nil {
 		return badSnapshot()
 	}
-	ima, err := canonicalIMA(s.evidence.IMA, s.measured)
+	logBytes, err := ima.Canonical(s.evidence.IMA, s.measured)
 	if err != nil {
-		return err
+		return badSnapshot()
 	}
-	logHash := sha256.Sum256(ima)
+	logHash := sha256.Sum256(logBytes)
 	transcript := append(bytes.Clone(s.nonce), s.evidence.Certificate...)
 	transcript = append(transcript, logHash[:]...)
 	challenge := sha256.Sum256(transcript)
@@ -323,81 +309,68 @@ func (s *snapshotScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, a []*c
 	if quote.Verify(&tpb.Quote{Quote: s.evidence.Message, RawSig: sig, Pcrs: &tpb.PCRs{Hash: tpb.HashAlgo_SHA256, Pcrs: pcrs}}, s.ak, challenge[:]) != nil {
 		return badSnapshot()
 	}
-	// Resolve a genuine CoMID reference environment for this platform launch.
-	class := comid.NewClassOID(snapshotOID)
-	instance, err := comid.NewBytesInstance(report.Measurement)
-	if err != nil {
-		return internal()
-	}
-	refs, err := s.store.GetValueTriples(&comid.Environment{Class: class, Instance: instance}, "native/SEVSNP", true)
-	if err != nil && err != handler.ErrNotFound {
-		return internal()
-	}
-	matched := false
-	comparison := measurementComparison{Boot: "missing_reference", Observed: len(s.evidence.IMA)}
-	if s.measured && len(refs) > 1 {
-		return internal()
-	}
-	for _, ref := range refs {
-		pcrOK, logOK := false, false
-		for _, m := range ref.Measurements.Values {
-			if m.Key == nil || m.Val.Digests == nil {
-				continue
-			}
-			id, _ := m.Key.GetKeyUint()
-			for _, d := range *m.Val.Digests {
-				if !d.Algorithm.IsInt() || d.Algorithm.Int() != 1 {
-					continue
-				}
-				if id == 10 && bytes.Equal(d.Value, pcrs[10]) {
-					pcrOK = true
-				}
-				if id == 11 && bytes.Equal(d.Value, logHash[:]) {
-					logOK = true
-				}
-			}
-		}
-		if s.measured {
-			comparison = compareMeasurements(ref.Measurements.Values, s.evidence.IMA, s.evidence.PCRs)
-		}
-		matched = matched || (pcrOK && logOK)
-	}
 	policy, err := abi.ParseSnpPolicy(report.Policy)
 	if err != nil {
 		return badSnapshot()
 	}
 	spki, err := x509.MarshalPKIXPublicKey(s.ak)
 	if err != nil {
-		return internal()
+		return contracts.Fail("internal")
 	}
-	s.facts = map[string]any{"verified": true, "snapshot_verified": true, "snapshot_reference_match": matched, "guest_svn": report.GuestSvn, "vmpl": report.Vmpl, "debug": policy.Debug, "migration": policy.MigrateMA, "profile": s.evidence.Profile, "subject_sha256": digest(spki), "certificate_sha256": digest(s.evidence.Certificate), "snapshot_sha256": digest(ima), "expectation_sha256": digest(s.nonce), "coverage": "enrolled-pcr10+exact-ima-snapshot; no replay; no TLS ownership"}
+	s.facts = &snapshotFacts{Verified: true, SnapshotVerified: true, GuestSVN: report.GuestSvn, VMPL: report.Vmpl, Debug: policy.Debug, Migration: policy.MigrateMA, Profile: s.evidence.Profile, Subject: contracts.Digest(spki), Certificate: contracts.Digest(s.evidence.Certificate), Log: contracts.Digest(logBytes), Expectation: contracts.Digest(s.nonce), Coverage: "enrolled-pcr10+exact-ima-snapshot; no replay; no TLS ownership"}
 	if s.measured {
-		details, err := common.ToMapViaJSON(comparison)
-		if err != nil {
-			return internal()
-		}
-		s.facts["measurement"] = details
-		s.facts["coverage"] = "enrolled PCR10, SHA256 PCR0..9 boot aggregate and exact ordered IMA baseline"
+		s.facts.Coverage = "enrolled PCR10, SHA256 PCR0..9 boot aggregate and exact ordered IMA baseline"
 	}
 	if s.strict {
-		replay, err := common.ToMapViaJSON(replayIMA(s.evidence.IMA, pcrs[10]))
-		if err != nil {
-			return internal()
-		}
-		s.facts["replay"] = replay
-		s.facts["vcek_correspondence"] = true
-		s.facts["coverage"] = "boot aggregate, exact manifest, enrolled PCR10, content replay and authenticated VCEK correspondence"
+		replay := ima.Replay(s.evidence.IMA, pcrs[10])
+		s.facts.Replay = &replay
+		s.facts.Correspondence = true
+		s.facts.Coverage = "boot aggregate, exact manifest, enrolled PCR10, content replay and authenticated VCEK correspondence"
 	}
 	return nil
 }
+
 func (s *snapshotScheme) AppraiseClaims(claims map[string]any, refs []*comid.ValueTriple) (*ear.AttestationResult, error) {
 	if s.facts == nil {
-		return nil, internal()
+		return nil, contracts.Fail("internal")
 	}
-	result, err := s.ISchemeHandler.AppraiseClaims(claims, refs)
+	var platform []*comid.ValueTriple
+	var snapshot *comid.ValueTriple
+	for _, ref := range refs {
+		switch ClassOID(ref.Environment) {
+		case platformOID:
+			platform = append(platform, ref)
+		case EnvironmentOID:
+			if snapshot != nil {
+				return nil, contracts.Fail("internal")
+			}
+			snapshot = ref
+		default:
+			return nil, contracts.Fail("internal")
+		}
+	}
+	if s.measured {
+		s.facts.Measurement = &ima.Comparison{Boot: "missing_reference", Observed: len(s.evidence.IMA)}
+	}
+	if snapshot != nil {
+		ref, err := readSnapshotReference(snapshot, s.measured)
+		if err != nil {
+			return nil, contracts.Fail("internal")
+		}
+		s.facts.ReferenceMatch = bytes.Equal(ref.pcr, s.evidence.PCRs[10]) && hex.EncodeToString(ref.log) == s.facts.Log
+		if s.measured {
+			match := ima.Compare(ref.manifest, s.evidence.IMA, s.evidence.PCRs)
+			s.facts.Measurement = &match
+		}
+	}
+	result, err := s.ISchemeHandler.AppraiseClaims(claims, platform)
 	if err != nil {
 		return nil, err
 	}
-	claims["confido_authenticated_v1"] = s.facts
+	facts, err := common.ToMapViaJSON(s.facts)
+	if err != nil {
+		return nil, contracts.Fail("internal")
+	}
+	claims["confido_authenticated_v1"] = facts
 	return result, nil
 }

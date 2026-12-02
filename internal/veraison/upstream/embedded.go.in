@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+package trustedservices
+
+import (
+	"context"
+
+	"github.com/veraison/services/handler"
+	"github.com/veraison/services/plugin"
+	"github.com/veraison/services/proto"
+	"github.com/veraison/services/vts/earsigner"
+	"github.com/veraison/services/vts/policymanager"
+	"go.uber.org/zap"
+)
+
+// Appraiser borrows its dependencies. Its owner controls their lifetime.
+type Appraiser interface {
+	GetAttestation(context.Context, *proto.AttestationToken) (*proto.AppraisalContext, error)
+}
+
+// NewEmbeddedAppraiser exposes the existing VTS appraisal lifecycle to an
+// in-process caller. The caller supplies its initialized endorsement store.
+func NewEmbeddedAppraiser(schemes plugin.IManager[handler.ISchemeHandler], store handler.IEndorsementStore,
+	policies *policymanager.PolicyManager, signer earsigner.IEarSigner, logger *zap.SugaredLogger) Appraiser {
+	return &GRPC{SchemePluginManager: schemes, endorsementStore: store, PolicyManager: policies, EarSigner: signer, logger: logger}
+}
