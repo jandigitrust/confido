@@ -1,6 +1,8 @@
 MATURIN ?= maturin
 PYTHON ?= python3.15
 PROFILE ?= release
+# Maturin uses the source epoch for deterministic Wheel and CycloneDX metadata.
+export SOURCE_DATE_EPOCH ?= 315532800
 WHEEL_ARGS ?=
 SDK_VERSION = $(shell $(PYTHON) -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
 .PHONY: licenses wheel install

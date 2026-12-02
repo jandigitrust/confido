@@ -37,7 +37,7 @@ To build an installable Python wheel, install maturin 1.15.0 and use:
 make -C sdk/python install PYTHON=python3.15
 ```
 
-The Makefile generates resolved dependency attribution and installs the current
+The wheel Makefile defaults SOURCE_DATE_EPOCH to the ZIP epoch (1980-01-01 UTC). This keeps archive and CycloneDX metadata stable across repeated builds. Release builders may supply their own fixed source epoch. The Makefile generates resolved dependency attribution and installs the current
 manifest version through pip. Package SemVer is `0.3.0-alpha.3`, Python PEP 440 is
 `0.3.0a3`, native request generation is 4 and C ABI is 3.
 
