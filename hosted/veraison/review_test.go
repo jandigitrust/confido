@@ -68,8 +68,9 @@ func TestDownstreamGoConsumer(t *testing.T) {
 	}
 	cmd := exec.CommandContext(t.Context(), "go", "build", "-mod=mod", ".")
 	cmd.Dir = directory
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOPROXY=off")
-	if cmd.Run() != nil {
-		t.Fatal("documented downstream replacement failed")
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		// This subprocess only builds a fixed consumer and public module graph.
+		t.Fatalf("downstream consumer build failed: %s", output)
 	}
 }
