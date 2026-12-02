@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"runtime"
 	"sync"
 	"testing"
 
@@ -56,11 +57,37 @@ func TestBindingHandleDrainCapacityAndIsolation(t *testing.T) {
 	}()
 	<-entered
 	var closers sync.WaitGroup
+	returned := make(chan struct{}, 3)
+	var unblockOnce sync.Once
+	unblock := func() { unblockOnce.Do(func() { close(release) }) }
+	defer func() { unblock(); <-finished; closers.Wait() }()
 	for range 3 {
-		closers.Go(func() { closeBinding(first) })
+		closers.Go(func() { closeBinding(first); returned <- struct{}{} })
 	}
-	// The admitted callback retains access until released, even during close.
-	close(release)
+	// With an admitted read lock held, TryRLock failing establishes that a
+	// closer is waiting for its write lock. Keep the callback blocked until
+	// that point; an early-returning close must fail rather than pass by timing.
+	for {
+		select {
+		case <-returned:
+			t.Fatal("close returned before admitted work drained")
+		default:
+		}
+		if !entry.mu.TryRLock() {
+			break
+		}
+		entry.mu.RUnlock()
+		runtime.Gosched()
+	}
+	select {
+	case <-returned:
+		t.Fatal("close returned while callback remained blocked")
+	default:
+	}
+	if _, ok := bindings.Load(first); !ok {
+		t.Fatal("handle removed before drain")
+	}
+	unblock()
 	<-finished
 	closers.Wait()
 	_, err = withBinding(first, func(*binding.Verifier) ([]byte, error) { t.Fatal("closed callback"); return nil, nil })

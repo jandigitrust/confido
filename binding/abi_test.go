@@ -1,12 +1,15 @@
 package binding_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/jandigitrust/confido/binding"
 )
 
 func copyFile(t *testing.T, source, target string) {
@@ -77,8 +80,9 @@ func TestInstalledBindingABI(t *testing.T) {
 	if err != nil {
 		t.Fatal("installed C example execution")
 	}
-	var result map[string]json.RawMessage
-	if json.Unmarshal(output, &result) != nil || result["state"] == nil {
-		t.Fatal("C example result")
+	var result binding.Prepared
+	if json.Unmarshal(output, &result) != nil || result.Exporter.Label != binding.ExporterLabel || result.Exporter.Length != 32 ||
+		!bytes.Equal(result.Exporter.Context, f.Context) || !bytes.Equal(result.RequestBody, f.Request) || !bytes.Equal(result.State, f.State) {
+		t.Fatal("C example changed the expected prepare result")
 	}
 }

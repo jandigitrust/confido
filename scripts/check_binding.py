@@ -14,7 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def run(command, env):
-    subprocess.run(command, cwd=ROOT, env=env, check=True)
+    # Only fixed argv lists from checks below reach this authoring helper.
+    # Peer/evidence bytes and the report argument never enter argv. Tool lookup
+    # uses the developer's trusted PATH; no shell interprets argument contents.
+    subprocess.run(command, cwd=ROOT, env=env, check=True, shell=False)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
 
 
 def sha(path):
