@@ -65,6 +65,7 @@ jobs:
           python -m pip install 'httpx==0.28.1' 'maturin==1.15.0'
           cargo install wasm-bindgen-cli --version 0.2.100 --locked
           python scripts/check_snapshot.py --python python --report .artifacts/snapshot.json
+          python scripts/check_binding.py --report .artifacts/session-binding.json
           python -m unittest discover -s tests -v
       - name: Package browser extension
         run: |
@@ -77,6 +78,8 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: snapshot-consumers
-          path: confido/.artifacts/snapshot.json
+          path: |
+            confido/.artifacts/snapshot.json
+            confido/.artifacts/session-binding.json
           include-hidden-files: true
           if-no-files-found: warn

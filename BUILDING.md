@@ -15,6 +15,17 @@ cargo build --locked --manifest-path cli/Cargo.toml
 python3 scripts/build_native.py
 ```
 
+The same `libconfido.so` and generated `libconfido.h` also expose the independent
+TLS session-binding C ABI 1. Qualify its installed C consumers, historical wire
+vectors and real TLS 1.3 Rust consumer with:
+
+```sh
+python3 scripts/check_binding.py --report .artifacts/session-binding.json
+```
+
+This requires the native Go/C and Rust toolchains above and Python 3 (stdlib
+only). Test peers and keys are synthetic. [API, guarantees and C example](docs/protocols/session-binding.md).
+
 For full snapshot/consumer acceptance, install CPython 3.15.2, httpx 0.28.1,
 maturin 1.15.0, Node 24, wasm32-unknown-unknown and wasm-bindgen CLI 0.2.100, then run:
 

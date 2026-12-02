@@ -450,5 +450,56 @@
       ],
       "qualification": "unsigned browser packages; compiled WASM/Node mTLS integration, no deployed browser TLS qualification"
     }
+  },
+  "session_binding": {
+    "status": "implemented",
+    "c_abi_version": 1,
+    "configuration_version": 1,
+    "operations": [
+      "prepare",
+      "complete"
+    ],
+    "protocol": {
+      "id": "confido-binding-fixture-v1",
+      "exporter_label": "EXPORTER-confido-binding-fixture-v1",
+      "exporter_length": 32,
+      "challenge_length": 32,
+      "tls_versions": [
+        772
+      ],
+      "signature": "Ed25519",
+      "commitment": "SHA256(profile || challenge32 || exporter32 || SHA256(peer_leaf_DER))"
+    },
+    "selection": "immutable locally approved public key, profile and exporter label; no peer negotiation",
+    "guarantee": "authenticated signed approval bound to caller-supplied local TLS session observations",
+    "tee_provenance": false,
+    "application_admission": false,
+    "bounds": {
+      "input_bytes": 65536,
+      "origin_bytes": 4096,
+      "configuration_bytes": 4096,
+      "envelope_bytes": 1048576,
+      "concurrency": 16,
+      "queue_length": 0
+    },
+    "errors": [
+      "invalid_configuration",
+      "invalid_profile",
+      "unsupported_profile",
+      "unsupported_tls_version",
+      "invalid_context",
+      "missing_evidence",
+      "malformed_evidence",
+      "invalid_signature",
+      "binding_mismatch",
+      "rejected",
+      "resource_limit",
+      "closed",
+      "internal",
+      "capacity"
+    ],
+    "lifetime": "caller-owned attempt; deterministic checks do not consume or refresh it; close drains admitted calls; native library remains loaded for process lifetime",
+    "transport_owner": "handshake, peer authentication, fresh challenges, ordinary exporter derivation, exact connection, deadline/cancellation and protected dispatch",
+    "reference": "docs/protocols/session-binding.md"
   }
 }

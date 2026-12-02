@@ -58,3 +58,15 @@ func ErrorCode(kind string) uint32 {
 	}
 	return uint32(slices.Index(catalog.Errors, "internal") + 1)
 }
+
+// BindingCapabilities returns independent discovery metadata for binding ABI 1.
+// It is not an appraisal profile and does not change the ABI 3 error ordering.
+func BindingCapabilities() json.RawMessage {
+	var record struct {
+		Binding json.RawMessage `json:"session_binding"`
+	}
+	if err := json.Unmarshal(catalogJSON, &record); err != nil {
+		panic(err)
+	}
+	return record.Binding
+}

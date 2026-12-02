@@ -15,11 +15,11 @@ def source_digest(scope):
     """Hash maintained native inputs without traversing caches or fixtures."""
     if scope == "runtime":
         paths = [ROOT/name for name in ("go.mod", "go.sum", "scripts/prepare_veraison.py", "scripts/build_native.py")]
-        paths += [p for pattern in ("verifier/*.go", "internal/**/*.go", "internal/**/*.in", "internal/**/*.rego",
+        paths += [p for pattern in ("verifier/*.go", "binding/*.go", "internal/**/*.go", "internal/**/*.in", "internal/**/*.rego",
                                     "cmd/*/*.go", "contracts/*.go", "contracts/*.json") for p in ROOT.glob(pattern)
                   if not p.name.endswith("_test.go")]
     else:
-        paths = [*ROOT.glob("verifier/*_test.go"), *ROOT.glob("cmd/**/*_test.go"), *ROOT.glob("contracts/*_test.go"), *ROOT.glob("contracts/schemas/*.json"),
+        paths = [*ROOT.glob("verifier/*_test.go"), *ROOT.glob("binding/*_test.go"), *ROOT.glob("binding/testdata/*.json"), *ROOT.glob("examples/*.c"), *ROOT.glob("cmd/**/*_test.go"), *ROOT.glob("contracts/*_test.go"), *ROOT.glob("contracts/schemas/*.json"),
                  *ROOT.glob("contracts/examples/*.json"), *ROOT.glob("tests/**/*.py"), *ROOT.glob("tests/integration/*.mjs"),
                  *ROOT.glob("scripts/*.py"), *ROOT.glob("sdk/python/tests/*.py"), *ROOT.glob(".github/workflows/*.yml")]
     digest = hashlib.sha256()

@@ -11,6 +11,7 @@ require the exact ordered manifest at key 12.
 | Owner | Responsibility |
 | --- | --- |
 | verifier | Public immutable Go engine, application logger and signer |
+| binding | Independent TLS session-binding prepare/complete protocol and signature checks |
 | internal/veraison | Listener-free upstream VTS constructor and scoped scheme/store registration |
 | internal/profiles/azurehcl and internal/ima | HCL/AK/TPM joins, custom reference material, measurements and replay |
 | internal/material and internal/policy | Offline admission, namespace and rendered fixed Rego |
@@ -46,6 +47,14 @@ key and retains its own nonce and time window. Keep application authorization
 and workload session ownership at the caller. [SDK contract and examples](protocols/snapshot-sdk.md)
 
 ## Invocation
+
+TLS session binding is a separate [Confido library API](protocols/session-binding.md)
+with binding C ABI 1 in the same native artifact. It authenticates signed approval
+against caller-held challenge/exporter/certificate context, without requiring an
+appraiser, CoRIM or EAR signing private key. Appraisal ABI 3 remains unchanged.
+The native Rust client delegates binding to this C ABI. This restores the binding
+functionality removed during the 0.3 migration; it does not restore the retired
+Rust evidence engine or add TEE/workload TLS provenance to a signed statement.
 
 Go applications call `verifier.InitializeRuntime()` once, construct `New(signer, admissionJSON)`,
 then use `Selection`, `Verify` and `Close`. A bounded configuration has the form

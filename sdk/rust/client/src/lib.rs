@@ -118,6 +118,34 @@ pub async fn appraise_remote(
     Ok(admit_result(&token, key, expected, now_unix()?)?)
 }
 
+/// Load an operator-approved native library once and retain its runtime for the
+/// process lifetime. No evidence or peer key locator selects this path.
+fn load_library(path: &Path) -> Result<&'static Library> {
+    unsafe {
+        static LIBS: std::sync::LazyLock<
+            std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, &'static Library>>,
+        > = std::sync::LazyLock::new(Default::default);
+        let path = path
+            .canonicalize()
+            .map_err(|_| InvocationError("invalid_configuration"))?;
+        let mut libs = LIBS.lock().map_err(|_| InvocationError("internal"))?;
+        let library = match libs.get(&path) {
+            Some(l) => *l,
+            None => {
+                let lib: &'static Library = Box::leak(Box::new(
+                    Library::new(&path).map_err(|_| InvocationError("invalid_configuration"))?,
+                ));
+                libs.insert(path, lib);
+                lib
+            }
+        };
+        drop(libs);
+        Ok(library)
+    }
+}
+
+pub mod session_binding;
+
 /// In-process Go C ABI 3. The library path and key/admission configuration are
 /// operator-owned. The runtime stays loaded for process lifetime (Go requirement).
 pub struct NativeEngine {
@@ -130,25 +158,7 @@ impl NativeEngine {
             return Err(InvocationError("resource_limit").into());
         }
         unsafe {
-            static LIBS: std::sync::LazyLock<
-                std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, &'static Library>>,
-            > = std::sync::LazyLock::new(Default::default);
-            let path = path
-                .canonicalize()
-                .map_err(|_| InvocationError("invalid_configuration"))?;
-            let mut libs = LIBS.lock().map_err(|_| InvocationError("internal"))?;
-            let library = match libs.get(&path) {
-                Some(l) => *l,
-                None => {
-                    let lib: &'static Library = Box::leak(Box::new(
-                        Library::new(&path)
-                            .map_err(|_| InvocationError("invalid_configuration"))?,
-                    ));
-                    libs.insert(path, lib);
-                    lib
-                }
-            };
-            drop(libs);
+            let library = load_library(path)?;
             let abi: libloading::Symbol<unsafe extern "C" fn() -> u32> =
                 library.get(b"confido_abi_version")?;
             if abi() != 3 {

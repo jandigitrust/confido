@@ -1,5 +1,10 @@
 # Contract catalog
 
+The `session_binding` catalog record independently describes the supported
+[TLS session-binding library](../docs/protocols/session-binding.md), its binding
+C ABI 1, bounds and error namespace. It is not an evidence-appraisal context and
+does not alter the appraisal ABI 3 error ordering or imply TEE key provenance.
+
 [capabilities.json](capabilities.json) owns configuration, evidence, fixed model, producer and result compatibility. Each context lists the providers an operator may require at admission. A required unknown or unavailable provider produces `unsupported_provider`. Each selection is immutable for its lifetime.
 
 [JSON Schemas](schemas/) describe the public envelopes. The matching [examples](examples/) illustrate serialization. The standalone admission example contains the public upstream test CoRIM. The snapshot request contains synthetic placeholder cryptographic fields. Its expectation binds that exact example file, including its final newline. Examples confer no authority. All envelope names are case-sensitive, with unique members at every depth. The service accepts UTF-8 JSON up to 16 MiB. Defined request, snapshot and configuration object members are closed. Signed upstream EAR annotations may carry extensions. The consumer validates its known generation and preserves the original JWT and claims.

@@ -5,6 +5,14 @@ replace the licences, copyright notices, or attribution requirements of dependen
 
 ## Source attribution
 
+- The restored `binding/` library and native ABI implement the session-binding
+  contract from Confido `8132d90b5720a5bee140552d835586aa923a40c6`, including its
+  explicit consumer protocol selection and historical wire bytes. The original
+  Apache-2.0 source/import continuity is retained below. The Go implementation
+  uses standard-library Ed25519/SHA-256; thin native consumers do not duplicate
+  protocol verification. The independent synthetic vector uses a public RFC 8032
+  test key, not a production trust pin. See [the restored contract](docs/protocols/session-binding.md).
+
 - `verifier/src/session_binding.rs` and `verifier/src/session_binding/fixture.rs`
   in the historical session-binding release were adapted from the Apache-2.0
   [GA4GH Confido extension at a8e5cfa40d56](https://github.com/ga4gh/ga4gh-sdk/tree/a8e5cfa40d56453a12778d10d0843d9b99a09188/extensions/confido/src).
