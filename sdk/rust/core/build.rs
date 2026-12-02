@@ -1,4 +1,4 @@
-include!("../build_support.rs");
+include!("../../../build_support.rs");
 fn main() {
-    stamp("core", "..");
+    stamp("core", "../../..");
 }

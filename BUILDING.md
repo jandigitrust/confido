@@ -1,7 +1,7 @@
 # Building Confido 0.3
 
-The authoritative native/backend contract is in the [native reference](hosted/veraison/README.md) and the
-[SDK examples](docs/snapshot-sdk.md) cover the caller APIs.
+The authoritative native/backend contract is in the [native reference](docs/architecture.md) and the
+[SDK examples](docs/protocols/snapshot-sdk.md) cover the caller APIs.
 Linux amd64/glibc is the qualified native composition platform. Native appraisal
 requires Go 1.26.11 and C tooling, without a Rust worker or external VTS daemon.
 Rust 1.98.0 builds result admission and transport.
@@ -9,10 +9,10 @@ Rust 1.98.0 builds result admission and transport.
 From the repository root:
 
 ```sh
-cargo test --locked --manifest-path verifier/Cargo.toml
-cargo test --locked --manifest-path client/Cargo.toml
+cargo test --locked --manifest-path sdk/rust/core/Cargo.toml
+cargo test --locked --manifest-path sdk/rust/client/Cargo.toml
 cargo build --locked --manifest-path cli/Cargo.toml
-python3 hosted/veraison/build.py
+python3 scripts/build_native.py
 ```
 
 For full snapshot/consumer acceptance, install CPython 3.15.2, httpx 0.28.1,
@@ -33,7 +33,7 @@ qualification on a deployed service is separate from compiled-WASM/Node checks.
 To build an installable Python wheel, install maturin 1.15.0 and use:
 
 ```sh
-make -C bindings/python install PYTHON=python3.15
+make -C sdk/python install PYTHON=python3.15
 ```
 
 The Makefile generates resolved dependency attribution and installs the current

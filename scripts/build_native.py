@@ -2,9 +2,9 @@
 import hashlib
 from pathlib import Path
 import subprocess
-from prepare import prepare
+from prepare_veraison import prepare
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def build():
@@ -13,8 +13,8 @@ def build():
     output = ROOT / ".artifacts/native"
     output.mkdir(parents=True, exist_ok=True)
     for name, args, package in [
-        ("confido-hosted", [], "./cmd/confido-hosted"),
-        ("libconfido.so", ["-buildmode=c-shared"], "./cmd/confido-native"),
+        ("confido-verifier", [], "./cmd/confido-verifier"),
+        ("libconfido.so", ["-buildmode=c-shared"], "./cmd/libconfido"),
     ]:
         path = output / name
         subprocess.run(["go", "build", "-mod=readonly", "-trimpath", *args, "-o", str(path), package], cwd=ROOT, check=True)

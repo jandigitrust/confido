@@ -16,11 +16,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PROJECT_CRATES = {
     PROJECT_ROOT / name
     for name in (
-        "verifier",
-        "client",
+        "sdk/rust/core",
+        "sdk/rust/client",
         "cli",
-        "bindings/python",
-        "bindings/wasm",
+        "sdk/python",
+        "sdk/javascript",
     )
 }
 ATTRIBUTION_PREFIXES = (

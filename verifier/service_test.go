@@ -1,4 +1,4 @@
-package veraison
+package verifier
 
 import (
 	"bytes"
@@ -27,8 +27,8 @@ import (
 // checkout with no worker and operator-owned TLS/EAR files.
 func TestInstalledService(t *testing.T) {
 	directory := t.TempDir()
-	binary := filepath.Join(directory, "confido-hosted")
-	build := exec.CommandContext(t.Context(), "go", "build", "-mod=readonly", "-o", binary, "./cmd/confido-hosted")
+	binary := filepath.Join(directory, "confido-verifier")
+	build := exec.CommandContext(t.Context(), "go", "build", "-mod=readonly", "-o", binary, "../cmd/confido-verifier")
 	if build.Run() != nil {
 		t.Fatal("service executable build failed")
 	}

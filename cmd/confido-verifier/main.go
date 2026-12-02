@@ -1,4 +1,4 @@
-// confido-hosted serves native appraisal v3 with mandatory client TLS auth.
+// confido-verifier serves native appraisal v3 with mandatory client TLS auth.
 package main
 
 import (
@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	hosted "github.com/jandigitrust/confido/hosted/veraison"
+	"github.com/jandigitrust/confido/verifier"
 	"github.com/veraison/services/vts/earsigner"
 )
 
@@ -29,7 +29,7 @@ func main() {
 
 // run validates operator configuration and drains engine work on termination.
 func run() error {
-	if hosted.QuietUpstreamLogging() != nil {
+	if verifier.QuietUpstreamLogging() != nil {
 		return fmt.Errorf("logging initialization failed")
 	}
 	listen := flag.String("listen", "127.0.0.1:8443", "HTTPS listen address")
@@ -61,15 +61,15 @@ func run() error {
 		return fmt.Errorf("invalid EAR signing key")
 	}
 	configBytes, err := os.ReadFile(*admission)
-	if err != nil || len(configBytes) > hosted.MaxBundle {
+	if err != nil || len(configBytes) > verifier.MaxBundle {
 		return fmt.Errorf("invalid native admission configuration")
 	}
-	engine, err := hosted.NewWithLogger(signer, configBytes, slog.Default())
+	engine, err := verifier.NewWithLogger(signer, configBytes, slog.Default())
 	if err != nil {
 		return err
 	}
 	defer engine.Close()
-	handler, err := hosted.NewHTTPHandler(engine, *concurrency, *timeout)
+	handler, err := verifier.NewHTTPHandler(engine, *concurrency, *timeout)
 	if err != nil {
 		return err
 	}

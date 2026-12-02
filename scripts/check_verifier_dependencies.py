@@ -5,8 +5,8 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 for manifest, target in [
-    ("verifier/Cargo.toml", None),
-    ("bindings/wasm/Cargo.toml", "wasm32-unknown-unknown"),
+    ("sdk/rust/core/Cargo.toml", None),
+    ("sdk/javascript/Cargo.toml", "wasm32-unknown-unknown"),
 ]:
     cmd = [
         "cargo",

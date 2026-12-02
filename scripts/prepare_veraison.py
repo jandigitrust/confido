@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 
 REVISION = "9648cd9649df6283ad7eba3fbde11960620d2aac"
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def prepare():

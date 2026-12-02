@@ -1,4 +1,4 @@
-package veraison
+package verifier
 
 import (
 	"bytes"
@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+ "strings"
 
 	"github.com/lestrrat-go/jwx/v3/jwa"
 	"github.com/lestrrat-go/jwx/v3/jwk"
@@ -60,10 +61,14 @@ func TestDownstreamGoConsumer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := filepath.Join(module, ".deps/services")
+	module=filepath.Dir(module)
+    query:=exec.CommandContext(t.Context(),"go","list","-m","-f","{{.Dir}}","github.com/veraison/services")
+    query.Dir=module
+    located,err:=query.Output();if err!=nil{t.Fatal("resolved Services source")}
+    source:=strings.TrimSpace(string(located))
 	directory := t.TempDir()
-	mod := "module consumer\n\ngo 1.26.11\n\nrequire github.com/jandigitrust/confido/hosted/veraison v0.0.0\n\nreplace github.com/jandigitrust/confido/hosted/veraison => " + filepath.ToSlash(module) + "\nreplace github.com/veraison/services => " + filepath.ToSlash(source) + "\n"
-	if os.WriteFile(filepath.Join(directory, "go.mod"), []byte(mod), 0600) != nil || os.WriteFile(filepath.Join(directory, "main.go"), []byte("package main\nimport v \"github.com/jandigitrust/confido/hosted/veraison\"\nfunc main(){_ = v.QuietUpstreamLogging(); _,_ = v.New(nil,nil)}\n"), 0600) != nil {
+	mod := "module consumer\n\ngo 1.26.11\n\nrequire github.com/jandigitrust/confido v0.0.0\n\nreplace github.com/jandigitrust/confido => " + filepath.ToSlash(module) + "\nreplace github.com/veraison/services => " + filepath.ToSlash(source) + "\n"
+	if os.WriteFile(filepath.Join(directory, "go.mod"), []byte(mod), 0600) != nil || os.WriteFile(filepath.Join(directory, "main.go"), []byte("package main\nimport v \"github.com/jandigitrust/confido/verifier\"\nfunc main(){_ = v.QuietUpstreamLogging(); _,_ = v.New(nil,nil)}\n"), 0600) != nil {
 		t.Fatal("consumer files")
 	}
 	cmd := exec.CommandContext(t.Context(), "go", "build", "-mod=mod", ".")

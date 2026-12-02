@@ -73,4 +73,4 @@ protected AK creation/residency, workload TLS session binding, measurement of al
 activity, current file contents, application/model/GPU coverage and production
 deployment remain outside the qualified proposition. Firmware, the HCL metadata
 creator, kernel measurement policy and the operator's reference authority are
-trust assumptions. [Protected AK proposal](protected-ak-design.md) · [workload TLS proposal](workload-tls-design.md)
+trust assumptions. [Protected AK proposal](../proposals/protected-ak-design.md) · [workload TLS proposal](../proposals/workload-tls-design.md)

@@ -1,4 +1,4 @@
-package veraison
+package verifier
 
 import (
 	"context"
@@ -289,7 +289,7 @@ func TestBadSignerAdmissionAndClosedEngine(t *testing.T) {
 func TestRegisteredProfileAdmission(t *testing.T) {
 	for _, variant := range []string{"bad-ta-no-vendor", "bad-ta-no-model", "bad-refval-no-key", "bad-refval-key"} {
 		t.Run(variant, func(t *testing.T) {
-			raw, err := os.ReadFile(".deps/services/scheme/sevsnp/test/corim/corim-sevsnp-" + variant + ".cbor")
+			raw, err := os.ReadFile("../.deps/services/scheme/sevsnp/test/corim/corim-sevsnp-" + variant + ".cbor")
 			if err != nil {
 				t.Fatal("fixture")
 			}

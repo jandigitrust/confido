@@ -16,11 +16,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: hosted/veraison/go.mod
-          cache-dependency-path: hosted/veraison/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Native SNP, policy, EAR and installed artifact checks
         run: |
-          python3 hosted/veraison/check.py --report .artifacts/veraison-native.json
+          python3 scripts/check_native.py --report .artifacts/veraison-native.json
       - name: Retain native verification metadata
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -53,8 +53,8 @@ jobs:
           rustup target add wasm32-unknown-unknown
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: confido/hosted/veraison/go.mod
-          cache-dependency-path: confido/hosted/veraison/go.sum
+          go-version-file: confido/go.mod
+          cache-dependency-path: confido/go.sum
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'

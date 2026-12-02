@@ -1,6 +1,6 @@
 # Standalone SNP challenge (request v3)
 
-Go, C ABI 2 and the mTLS service expose this explicitly selected platform context. The snapshot SDKs use the [request-v4 contract](README.md).
+Go, C ABI 2 and the mTLS service expose this explicitly selected platform context. The snapshot SDKs use the [request-v4 contract](../architecture.md).
 
 Operator admission JSON (schema 1):
 

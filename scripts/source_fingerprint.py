@@ -8,10 +8,10 @@ from pathlib import Path
 
 def files(root, scope):
     scopes = {
-        "core": [root / "verifier"],
-        "python": [root / "bindings/python"],
-        "wasm": [root / "bindings/wasm"],
-        "client": [root / "client"],
+        "core": [root / "sdk/rust/core"],
+        "python": [root / "sdk/python"],
+        "wasm": [root / "sdk/javascript"],
+        "client": [root / "sdk/rust/client"],
         "cli": [root / "cli"],
     }
     paths = {

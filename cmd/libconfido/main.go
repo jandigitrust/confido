@@ -1,5 +1,5 @@
 // Build with -buildmode=c-shared. This library embeds the same native VTS engine
-// as confido-hosted and owns every output buffer until confido_v2_buffer_free.
+// as confido-verifier and owns every output buffer until confido_v2_buffer_free.
 package main
 
 /*
@@ -14,13 +14,13 @@ import (
 	"sync/atomic"
 	"unsafe"
 
-	hosted "github.com/jandigitrust/confido/hosted/veraison"
+	"github.com/jandigitrust/confido/verifier"
 	"github.com/veraison/services/vts/earsigner"
 )
 
 type instance struct {
 	mu     sync.RWMutex
-	engine *hosted.Engine
+	engine *verifier.Engine
 	closed bool
 }
 
@@ -31,7 +31,7 @@ var runtimeReady atomic.Bool
 
 //export confido_v2_runtime_init
 func confido_v2_runtime_init() C.uint32_t {
-	runtimeOnce.Do(func() { runtimeReady.Store(hosted.QuietUpstreamLogging() == nil) })
+	runtimeOnce.Do(func() { runtimeReady.Store(verifier.QuietUpstreamLogging() == nil) })
 	if runtimeReady.Load() {
 		return 0
 	}
@@ -42,7 +42,7 @@ func confido_v2_runtime_init() C.uint32_t {
 func confido_abi_version() C.uint32_t { return 2 }
 
 func input(ptr *C.uchar, n C.size_t) ([]byte, bool) {
-	if n > hosted.MaxBundle || (ptr == nil && n != 0) {
+	if n > verifier.MaxBundle || (ptr == nil && n != 0) {
 		return nil, false
 	}
 	return C.GoBytes(unsafe.Pointer(ptr), C.int(n)), true
@@ -80,7 +80,7 @@ func confido_v2_engine_new(key *C.uchar, n C.size_t) (result C.uint64_t) {
 	if signer.Init(earsigner.Cfg{Alg: "EdDSA"}, configuration.Key) != nil {
 		return 0
 	}
-	engine, err := hosted.New(signer, configuration.Admission)
+	engine, err := verifier.New(signer, configuration.Admission)
 	if err != nil {
 		return 0
 	}
@@ -105,7 +105,7 @@ func confido_v2_engine_verify(handle C.uint64_t, ptr *C.uchar, size C.size_t, ou
 	}
 	*out = nil
 	*n = 0
-	if size > hosted.MaxBundle {
+	if size > verifier.MaxBundle {
 		return 6
 	}
 	bytes, ok := input(ptr, size)
@@ -125,7 +125,7 @@ func confido_v2_engine_verify(handle C.uint64_t, ptr *C.uchar, size C.size_t, ou
 	result, err := entry.engine.Verify(context.Background(), bytes)
 	if err != nil {
 		kind := "internal"
-		if e, ok := err.(*hosted.Failure); ok {
+		if e, ok := err.(*verifier.Failure); ok {
 			kind = e.Kind
 		}
 		body, _ := json.Marshal(map[string]string{"kind": kind})

@@ -1,4 +1,4 @@
-package veraison
+package verifier
 
 import (
 	"bytes"
@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
+	embedded "github.com/jandigitrust/confido/internal/veraison"
 	"github.com/spf13/viper"
 	"github.com/veraison/corim/comid"
 	"github.com/veraison/corim/corim"
@@ -340,7 +341,7 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 	}
 	associationKey := fmt.Sprintf("confido-native-v%d", e.requestVersion)
 	signer := associationSigner{e.signer, association, associationKey}
-	vts := trustedservices.NewGRPC(registry[handler.ISchemeHandler]{scheme}, registry[handler.IEndorsementStorePlugin]{e.material}, e.policies, signer, nil, []string{e.material.GetName()}, zap.NewNop().Sugar()).(*trustedservices.GRPC)
+	vts := trustedservices.NewGRPC(embedded.Registry[handler.ISchemeHandler]{Value: scheme}, embedded.Registry[handler.IEndorsementStorePlugin]{Value: e.material}, e.policies, signer, nil, []string{e.material.GetName()}, zap.NewNop().Sugar()).(*trustedservices.GRPC)
 	// Pinned VTS exposes store initialization only through Init, which requires
 	// a real dialstring. Its temporary listener is never served.
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

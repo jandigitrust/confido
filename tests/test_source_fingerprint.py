@@ -13,8 +13,8 @@ class SourceFingerprintTests(unittest.TestCase):
             root = Path(directory)
             names = (
                 "scripts/source_fingerprint.py", "build_support.rs",
-                "bindings/wasm/js/confido.js", "bindings/wasm/js/collection.js",
-                "bindings/wasm/build_sdk.py",
+                "sdk/javascript/js/confido.js", "sdk/javascript/js/collection.js",
+                "sdk/javascript/build_sdk.py",
             )
             for name in names:
                 path = root / name
@@ -32,15 +32,15 @@ class SourceFingerprintTests(unittest.TestCase):
             for name in (
                 "scripts/source_fingerprint.py",
                 "build_support.rs",
-                "bindings/python/src/lib.rs",
-                "bindings/python/python/confido_client/__init__.py",
+                "sdk/python/src/lib.rs",
+                "sdk/python/python/confido_client/__init__.py",
             ):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(name)
 
             original = fingerprint(root, "python")
-            (root / "bindings/python/python/confido_client/__init__.py").write_text(
+            (root / "sdk/python/python/confido_client/__init__.py").write_text(
                 "changed public adapter"
             )
             self.assertNotEqual(fingerprint(root, "python"), original)
@@ -51,9 +51,9 @@ class SourceFingerprintTests(unittest.TestCase):
             for name in (
                 "scripts/source_fingerprint.py",
                 "build_support.rs",
-                "verifier/src/lib.rs",
-                "verifier/Cargo.toml",
-                "verifier/Cargo.lock",
+                "sdk/rust/core/src/lib.rs",
+                "sdk/rust/core/Cargo.toml",
+                "sdk/rust/core/Cargo.lock",
             ):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -64,7 +64,7 @@ class SourceFingerprintTests(unittest.TestCase):
             (root / "../evidence/core/src/lib.rs").write_text("unrelated local checkout")
             self.assertEqual(fingerprint(root, "core"), original)
 
-            (root / "verifier/Cargo.lock").write_text("updated Evidence commit")
+            (root / "sdk/rust/core/Cargo.lock").write_text("updated Evidence commit")
             self.assertNotEqual(fingerprint(root, "core"), original)
 
 

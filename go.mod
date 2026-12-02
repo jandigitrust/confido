@@ -1,4 +1,4 @@
-module github.com/jandigitrust/confido/hosted/veraison
+module github.com/jandigitrust/confido
 
 go 1.26.11
 

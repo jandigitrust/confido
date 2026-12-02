@@ -2,7 +2,7 @@
 
 The UI accepts a locally retained attempt, coordinated context selection, request bytes and pinned public key. The worker calls an explicitly allowed verifier origin. Build Chromium or Firefox packages with `extension/build.py`.
 
-[Public API and examples](../docs/snapshot-sdk.md) · [Build](../BUILDING.md)
+[Public API and examples](../docs/protocols/snapshot-sdk.md) · [Build](../BUILDING.md)
 
 The default package requests optional HTTPS host access. The user selects a
 verifier endpoint and grants its exact origin before appraisal. The worker

@@ -32,7 +32,7 @@ def python_version(crate_version):
 
 def release_decision(root, event_name, ref, before):
     """Return (version, eligible), validating the Python package and history."""
-    path = "bindings/python/pyproject.toml"
+    path = "sdk/python/pyproject.toml"
     name = "confido-client"
     package = tomllib.loads((root / path).read_text())["project"]
     version = package["version"]
@@ -40,7 +40,7 @@ def release_decision(root, event_name, ref, before):
         raise ValueError("Unexpected release package name")
     if not isinstance(version, str) or not re.fullmatch(r"[0-9A-Za-z.+-]+", version):
         raise ValueError("Invalid release version")
-    crate = tomllib.loads((root / "bindings/python/Cargo.toml").read_text())["package"]
+    crate = tomllib.loads((root / "sdk/python/Cargo.toml").read_text())["package"]
     if python_version(crate["version"]) != version:
         raise ValueError("Python and crate versions must identify the same release")
     prerelease = "-" in crate["version"]
@@ -54,7 +54,7 @@ def release_decision(root, event_name, ref, before):
     )
     legacy_path = "bindings/client-python/pyproject.toml"
     old_package = None
-    for previous_path in (path, legacy_path):
+    for previous_path in (path, "bindings/python/pyproject.toml", legacy_path):
         try:
             previous = subprocess.check_output(
                 ["git", "show", f"{before}:{previous_path}"], cwd=root,

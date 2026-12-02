@@ -26,7 +26,7 @@ SHA-256 PCR selection and extraData, computed as
 Selection, signature, digest and encoding checks precede authenticated measurement
 facts. The original /1 contract uses a 64-hex template hash and SNP v2. The
 measured and strict contracts accept SNP v2/v5 and JAN's 40-hex display field.
-[Strict replay, certificate checks and assumptions](strict-snapshot.md)
+[Strict replay, certificate checks and assumptions](protocols/strict-snapshot.md)
 
 Veraison appraises the authenticated claims against the admitted CoMID and the
 selected OPA rules, then finalizes and signs the original EAR. The SEVSNP
@@ -35,7 +35,7 @@ submodule carries the native status and trustworthiness vector. Its signed
 request/evidence/material/model hashes. Authenticated facts appear only after
 their prerequisites pass. A relying party independently pins the Ed25519 verifier
 key and retains its own nonce and time window. Keep application authorization
-and workload session ownership at the caller. [SDK contract and examples](../../docs/snapshot-sdk.md)
+and workload session ownership at the caller. [SDK contract and examples](protocols/snapshot-sdk.md)
 
 ## Invocation
 
@@ -56,7 +56,7 @@ HTTP 200 and `application/ear+jwt`, including authentic negative outcomes. Selec
 input, capacity and deadline errors produce invocation failures. Size limit is 16 MiB.
 Historical-time certificate validation and revocation checking are outside the contract.
 
-[Standalone request-v3](standalone-snp.md) · [Capability manifest](capabilities.json) · [Build and verification](../../BUILDING.md) · [Hardware outcomes and private reproduction](strict-qualification.md)
+[Standalone request-v3](protocols/standalone-snp.md) · [Capability manifest](../contracts/capabilities.json) · [Build and verification](../BUILDING.md) · [Hardware outcomes and private reproduction](qualification/strict-qualification.md)
 
 ## Importing the Go engine from another module
 

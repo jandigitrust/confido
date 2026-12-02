@@ -23,7 +23,7 @@ class ReleaseGateTests(unittest.TestCase):
         (legacy / "pyproject.toml").write_text(
             '[project]\nname = "confido-client"\nversion = "0.2.0"\n'
         )
-        (self.root / "bindings/python/pyproject.toml").write_text(
+        (self.root / "sdk/python/pyproject.toml").write_text(
             '[project]\nname = "confido-verifier"\nversion = "0.2.0"\n'
         )
         self.git("add", ".")
@@ -38,7 +38,7 @@ class ReleaseGateTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        (self.root / "bindings/python").mkdir(parents=True)
+        (self.root / "sdk/python").mkdir(parents=True)
         self.write_version("0.2.0")
         self.git("init", "--quiet")
         self.git("config", "user.name", "CI Fixture")
@@ -53,7 +53,7 @@ class ReleaseGateTests(unittest.TestCase):
     def write_version(self, version, crate_version=None):
         for name, section in (("pyproject.toml", "project"), ("Cargo.toml", "package")):
             selected_version = crate_version if name == "Cargo.toml" and crate_version else version
-            (self.root / "bindings/python" / name).write_text(
+            (self.root / "sdk/python" / name).write_text(
                 f'[{section}]\nname = "confido-client"\nversion = "{selected_version}"\n'
             )
 
@@ -97,7 +97,7 @@ class ReleaseGateTests(unittest.TestCase):
         for before in ("", "0" * 40, "invalid"):
             with self.subTest(before=before), self.assertRaises(ValueError):
                 release_needed(self.root, "push", "refs/heads/main", before)
-        (self.root / "bindings/python/Cargo.toml").write_text('[package]\nversion = "0.4.0"\n')
+        (self.root / "sdk/python/Cargo.toml").write_text('[package]\nversion = "0.4.0"\n')
         with self.assertRaisesRegex(ValueError, "versions"):
             release_needed(self.root, "pull_request", "refs/pull/1/merge", "")
 

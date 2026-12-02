@@ -1,4 +1,4 @@
-package veraison
+package verifier
 
 import (
 	"crypto/ed25519"
@@ -19,7 +19,7 @@ import (
 func TestInstalledLibrary(t *testing.T) {
 	dir := t.TempDir()
 	library := filepath.Join(dir, "libconfido.so")
-	build := exec.CommandContext(t.Context(), "go", "build", "-mod=readonly", "-buildmode=c-shared", "-o", library, "./cmd/confido-native")
+	build := exec.CommandContext(t.Context(), "go", "build", "-mod=readonly", "-buildmode=c-shared", "-o", library, "../cmd/libconfido")
 	if build.Run() != nil {
 		t.Fatal("C library build")
 	}

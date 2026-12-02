@@ -13,7 +13,7 @@ class ExtensionVersionTests(unittest.TestCase):
     def test_browser_manifests_preserve_alpha_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            manifest = root / "bindings/wasm/Cargo.toml"
+            manifest = root / "sdk/javascript/Cargo.toml"
             manifest.parent.mkdir(parents=True)
             manifest.write_text('[package]\nversion = "0.4.2-alpha.3"\n')
             for browser in ("chromium", "firefox", "safari"):

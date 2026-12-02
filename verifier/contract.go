@@ -1,5 +1,5 @@
 // Package veraison implements native SNP appraisal with upstream VTS and EAR.
-package veraison
+package verifier
 
 import (
 	"bytes"

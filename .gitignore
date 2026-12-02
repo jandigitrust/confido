@@ -23,7 +23,9 @@ __pycache__/
 # Generated verifier bindings and browser packages
 **/dist/
 **/pkg/
-bindings/python/licenses/
+sdk/python/licenses/
+/.deps/
+/confido-verifier
 
 # Local Python tooling and coverage output
 **/.pytest_cache/

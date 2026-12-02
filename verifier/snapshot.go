@@ -1,4 +1,4 @@
-package veraison
+package verifier
 
 // The Azure HCL adapter authenticates a bounded enrolled-PCR snapshot. It owns
 // format/transcript joins only; maintained libraries own SNP and TPM crypto.

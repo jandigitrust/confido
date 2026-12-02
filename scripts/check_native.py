@@ -4,17 +4,17 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
-from prepare import prepare, REVISION
+from prepare_veraison import prepare, REVISION
 
-ROOT = Path(__file__).resolve().parent
-REPO = ROOT.parents[1]
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT
 
 
 def source_digest():
     """Hash maintained native inputs without traversing caches or fixtures."""
-    paths = [*ROOT.glob("*.go"), *ROOT.glob("cmd/**/*.go"),
-             *ROOT.glob("*.py"), ROOT / "go.mod", ROOT / "go.sum",
-             ROOT / "capabilities.json"]
+    paths = [*ROOT.glob("verifier/*.go"), *ROOT.glob("cmd/**/*.go"),
+             *ROOT.glob("scripts/*.py"), ROOT / "go.mod", ROOT / "go.sum",
+             ROOT / "contracts/capabilities.json"]
     digest = hashlib.sha256()
     for path in sorted(paths):
         digest.update(str(path.relative_to(REPO)).encode() + b"\0" + path.read_bytes() + b"\0")

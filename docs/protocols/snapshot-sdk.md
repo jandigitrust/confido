@@ -42,4 +42,4 @@ The extension checks the chosen context against an independently retained expect
 HTTPS client authentication depends on the host transport. A browser installation
 supplies neither a workload TLS exporter nor a hardware identity to this SDK.
 
-Select `attested-snapshot/3` and its independently approved model digest for full JAN replay and VCEK correspondence. [Exact profile and model pairs](../hosted/veraison/README.md)
+Select `attested-snapshot/3` and its independently approved model digest for full JAN replay and VCEK correspondence. [Exact profile and model pairs](../architecture.md)

@@ -1,4 +1,4 @@
-package veraison
+package verifier
 
 import (
 	"github.com/spf13/viper"

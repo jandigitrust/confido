@@ -18,7 +18,7 @@ GITHUB_API_ORIGIN = "https://api.github.com/*"
 
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 from source_fingerprint import fingerprint
-sys.path.insert(0, str(PROJECT_ROOT / "bindings/wasm"))
+sys.path.insert(0, str(PROJECT_ROOT / "sdk/javascript"))
 from build_sdk import build_sdk
 
 
@@ -97,7 +97,7 @@ def source_identity():
 
 
 def write_browser_manifest(output, browser, origins):
-    package = tomllib.loads((PROJECT_ROOT / "bindings/wasm/Cargo.toml").read_text())["package"]
+    package = tomllib.loads((PROJECT_ROOT / "sdk/javascript/Cargo.toml").read_text())["package"]
     version = package["version"]
     manifest = {
         "manifest_version": 3,

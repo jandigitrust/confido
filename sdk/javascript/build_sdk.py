@@ -15,7 +15,7 @@ from source_fingerprint import fingerprint
 
 def build_native(bindgen, output):
     """Compile the locked relying-party result verifier and generate its internal JS adapter."""
-    manifest = PROJECT_ROOT / "bindings/wasm/Cargo.toml"
+    manifest = PROJECT_ROOT / "sdk/javascript/Cargo.toml"
     subprocess.run(
         [
             "cargo",
@@ -31,7 +31,7 @@ def build_native(bindgen, output):
     )
     wasm = (
         PROJECT_ROOT
-        / "bindings/wasm/target/wasm32-unknown-unknown/release/confido_wasm.wasm"
+        / "sdk/javascript/target/wasm32-unknown-unknown/release/confido_wasm.wasm"
     )
     # The executable is selected by the local developer's --wasm-bindgen option.
     # No network/evidence input reaches argv, and no shell interprets its values.

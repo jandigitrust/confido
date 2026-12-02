@@ -38,7 +38,7 @@ class WheelInstallTests(unittest.TestCase):
             )
             subprocess.run(
                 [
-                    "make", "-f", str(ROOT / "bindings/python/Makefile"),
+                    "make", "-f", str(ROOT / "sdk/python/Makefile"),
                     "-f", str(overrides), "install",
                     "PYTHON=" + shlex.quote(sys.executable),
                     "MATURIN=" + shlex.join([sys.executable, str(compiler)]),

@@ -1,4 +1,4 @@
-package veraison
+package verifier
 
 import (
 	"bytes"
@@ -34,7 +34,7 @@ func testSigner(t *testing.T) *earsigner.JWT {
 }
 func configFixture(t *testing.T, min uint32) []byte {
 	t.Helper()
-	raw, err := os.ReadFile(".deps/services/scheme/sevsnp/test/corim/corim-sevsnp-valid.cbor")
+	raw, err := os.ReadFile("../.deps/services/scheme/sevsnp/test/corim/corim-sevsnp-valid.cbor")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func testEngine(t *testing.T, min uint32) *Engine {
 }
 func requestFixture(t *testing.T, e *Engine) Request {
 	t.Helper()
-	raw, err := os.ReadFile(".deps/services/scheme/sevsnp/test/evidence/sevsnp-tsm-report.json")
+	raw, err := os.ReadFile("../.deps/services/scheme/sevsnp/test/evidence/sevsnp-tsm-report.json")
 	if err != nil {
 		t.Fatal(err)
 	}
