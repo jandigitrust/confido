@@ -88,3 +88,23 @@ service configures this logger by default. Signal handling stops admissions
 and drains active HTTP requests before releasing their engine.
 
 Measured and strict admission requires one supported TCB floor (key 647) on each platform reference. Snapshot material has one reference per launch subject. Ambiguous alternatives fail configuration admission before appraisal. Legacy expectations without an explicit context and profile must be recreated from the caller's original request, challenge and approved selection.
+
+## Migration decision (accepted)
+
+The final core requirements supersede the original issue #19 compatibility plan.
+The merged platform, SDK and measured-snapshot layers (#23, #22 and #24) already
+use original signed native EAR and one Go/Veraison appraisal engine. Consolidation
+keeps that decision: portable Rust, Python and WASM authenticate results and adapt
+wire data; evidence appraisal runs in the native engine or an explicitly selected
+HTTPS service. Reintroducing the retired local Rust verifier or legacy result
+projection would create a second appraisal authority and lose native result
+semantics. The compatibility baseline for this consolidation is the merged #24,
+including its explicit contexts, positive/negative results and qualified policy
+hashes. Historical acceptance records retain their original source identities.
+
+ABI 3 and the alpha.3 SDK expose bounded invocation. Python network entry points
+are asyncio coroutines using a caller-owned AsyncClient so the overall deadline
+can cancel pending I/O without closing unrelated requests. Callers migrate both
+network operations to await; native appraisal and EAR admission remain synchronous.
+Cancellation, attempt identity and drain behavior are specified in the invocation
+contract. Regression tests exercise these boundaries and the installed packages.

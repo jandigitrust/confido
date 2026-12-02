@@ -32,7 +32,10 @@ class NetworkDeadline(unittest.IsolatedAsyncioTestCase):
                 pass
             finally:
                 writer.close()
-                await writer.wait_closed()
+                try:
+                    await writer.wait_closed()
+                except ConnectionError:
+                    pass
                 self.handlers.discard(task)
 
         self.server = await asyncio.start_server(serve, "127.0.0.1", 0)

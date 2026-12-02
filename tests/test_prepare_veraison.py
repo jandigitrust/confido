@@ -48,7 +48,8 @@ class PrepareRecovery(unittest.TestCase):
         kwargs.setdefault("stdout", subprocess.DEVNULL)
         kwargs.setdefault("stderr", subprocess.DEVNULL)
         result = self.run(args, **kwargs)
-        if self.interrupt == "clone" and args[:2] == ["git", "clone"] or self.interrupt == "checkout" and "checkout" in args:
+        if ((self.interrupt == "clone" and args[:2] == ["git", "clone"])
+                or (self.interrupt == "checkout" and "checkout" in args)):
             raise subprocess.CalledProcessError(1, args)
         return result
 
