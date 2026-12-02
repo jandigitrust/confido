@@ -1,6 +1,6 @@
 # Restored native session-binding qualification
 
-Qualified code source `8a12642c58e49c66173c3665335f29a38d99c722` on
+Qualified code source `9cf04a4ca92bea899f0883e1e867f10274a45edd` on
 Linux x86_64/glibc, 2026-12-02. The [machine record](session-binding.json)
 binds the exact native runtime, harness, Rust wrapper/test, historical vector,
 library and generated-header identities. Native artifacts were built from that
@@ -16,9 +16,12 @@ machine record lists their exact names. Two skipped checks were then executed
 explicitly: `TestSnapshotRustAdmission` and
 `TestSnapshotNativeAndRemoteConsumers` both passed under the race detector,
 covering existing Rust appraisal/admission through native ABI 3 and HTTPS/mTLS.
-Five portable core tests, CLI build and
-23 Python packaging tests passed separately, with CPython 3.15.2 for packaging.
-These are new executions; no earlier SDK/hardware report is substituted for them.
+Five portable core tests, CLI build, 23 Python packaging tests (CPython 3.15.2)
+and the focused Rust appraisal checks above passed at initial code source
+`8a12642c58e49c66173c3665335f29a38d99c722`. They remain separately identified as
+reused validation for unchanged components. The complete native and binding
+qualifiers were rerun at the clean revision named above after review fixes;
+no earlier SDK/hardware report is substituted for those executions.
 
 The installed C host needs no appraiser runtime initialization, TEE report,
 CoRIM, private signing key, worker executable or verifier daemon. It preserves
@@ -34,7 +37,13 @@ selection, concurrency and close/drain through output publication.
 
 Pre-publication review corrected required-field/null-octet handling, exact
 Unicode origin handling and close-versus-output-publication lifetime. The final
-checks above ran after those corrections. The [contract and reuse decision](../protocols/session-binding.md)
+checks above ran after those corrections. Subsequent review strengthened the
+close-drain regression and compared the entire C example prepare result against
+the independent vector. Controlled early-close and null-state mutations both
+failed the strengthened assertions. The authoring subprocess audit records fixed
+argv with no shell or remote input; CI explicitly installs the pinned toolchain
+format/lint components. The native/binding qualifiers were rerun after these
+changes. The [contract and reuse decision](../protocols/session-binding.md)
 state the actual guarantee and why standalone session verification stays outside
 Veraison's attestation-scheme/store/policy/EAR pipeline.
 

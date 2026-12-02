@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "source_revision": "8a12642c58e49c66173c3665335f29a38d99c722",
+  "source_revision": "9cf04a4ca92bea899f0883e1e867f10274a45edd",
   "source_dirty": false,
   "sources_sha256": {
     "runtime": "da2da935510577af6760a26695ed5924949e7d261518e642073a0f165fd20b2f",
-    "harness": "afc69ac4498eb9fdf21fd19b09aa29dd6a6e720cf81add7e74e88b3b42e00704",
+    "harness": "66645f5047ec6a9a0f9ef3aa68b68c9d2b7295a6394e792942756bdaa5b76d4f",
     "rust_client": "32003949b70b591950407b6a9949f47d9bc15f6746c4c0b6621fd52f30fc199a",
     "rust_tls_test": "7fe66e04454635b72ee9c9715a4ce3b390f631afb0f3748ccca954f00c887445"
   },
@@ -18,7 +18,7 @@
   "binding_abi": 1,
   "appraisal_abi": 3,
   "artifacts": {
-    "libconfido.so": "f30c30d66d83c7c417d5ec94f34ed423b6e832b16bf2c504f9a88724affae57d",
+    "libconfido.so": "26b374fb00b52fe8a6a7eb05858661565d055ad0e2a2c39c8c7678d1ca3fe34b",
     "libconfido.h": "3f9e9b603927d56010f8ae4d363c61eaa49d43906abfc06aaaf96549f76226bd"
   },
   "historical_vector_sha256": "7992628822412b62c9d674fef921c19f00ebda88b4107ed4f1c199837143a927",
@@ -101,7 +101,7 @@
   "native_regression": {
     "sources_sha256": {
       "runtime": "da2da935510577af6760a26695ed5924949e7d261518e642073a0f165fd20b2f",
-      "harness": "afc69ac4498eb9fdf21fd19b09aa29dd6a6e720cf81add7e74e88b3b42e00704"
+      "harness": "66645f5047ec6a9a0f9ef3aa68b68c9d2b7295a6394e792942756bdaa5b76d4f"
     },
     "passed": [
       "TestInstalledBindingABI",
@@ -266,22 +266,56 @@
     ],
     "exit_code": 0
   },
-  "additional_local_checks": {
-    "rust_core_tests": 5,
-    "cli_build": "passed",
-    "python_packaging_tests": 23,
-    "python": "CPython 3.15.2",
-    "rust_appraisal_consumers": {
-      "tests": [
-        "TestSnapshotRustAdmission",
-        "TestSnapshotNativeAndRemoteConsumers"
-      ],
-      "exit_code": 0,
-      "routes": [
-        "native C ABI 3",
-        "HTTPS/mTLS"
-      ],
-      "note": "Focused execution after the native runner; same runtime/harness code and native artifacts. Archived hardware cases remain unperformed."
+  "reused_validation": {
+    "source_revision": "8a12642c58e49c66173c3665335f29a38d99c722",
+    "checks": {
+      "rust_core_tests": 5,
+      "cli_build": "passed",
+      "python_packaging_tests": 23,
+      "python": "CPython 3.15.2",
+      "rust_appraisal_consumers": {
+        "tests": [
+          "TestSnapshotRustAdmission",
+          "TestSnapshotNativeAndRemoteConsumers"
+        ],
+        "exit_code": 0,
+        "routes": [
+          "native C ABI 3",
+          "HTTPS/mTLS"
+        ],
+        "note": "Focused execution after the native runner; same runtime/harness code and native artifacts. Archived hardware cases remain unperformed."
+      }
+    },
+    "scope": "Unchanged Rust core, CLI, Python packaging and existing Rust appraisal consumers; review follow-up modifies tests, authoring runner and CI setup only."
+  },
+  "mutation_regressions": [
+    {
+      "case": "early-close",
+      "mutant_sha256": "3ebf3f8400debd57b6ff502dc7a32d7e5c5083c163e710a9fb38a43ec1b7d0d4",
+      "expected_failure_observed": true
+    },
+    {
+      "case": "null-example-state",
+      "mutant_sha256": "cfa86deab5e2a9d5136f01ad887adf303383ef1d46493202d476a14912b430e0",
+      "expected_failure_observed": true
     }
-  }
+  ],
+  "review_dispositions": [
+    {
+      "comment": 4769865931,
+      "resolution": "Hold the admitted callback until a waiting close writer is observed; assert no close returns and registry entry remains before release. Early-close mutant is rejected."
+    },
+    {
+      "comment": 4769865950,
+      "resolution": "Decode the full C example result and compare state, request and all exporter fields with the independent vector. Null-state mutant is rejected."
+    },
+    {
+      "comment": 4769865962,
+      "resolution": "Audit confirms fixed literal argv lists, no remote/CLI data entering argv and shell=False. A scoped opengrep audit annotation records this authoring-tool boundary."
+    },
+    {
+      "ci_run": 46885112762,
+      "resolution": "Install rustfmt and clippy with the pinned minimal Rust 1.98 toolchain before invoking the new qualifier."
+    }
+  ]
 }
