@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"github.com/google/go-sev-guest/abi"
+	"github.com/google/go-sev-guest/kds"
 	spb "github.com/google/go-sev-guest/proto/sevsnp"
+	"github.com/google/go-sev-guest/validate"
 	"github.com/google/go-sev-guest/verify"
 	"github.com/google/go-sev-guest/verify/trust"
 	tpb "github.com/google/go-tpm-tools/proto/tpm"
@@ -36,6 +38,9 @@ const SnapshotModel = "snapshot-baseline/1"
 const MeasuredContext = "attested-snapshot/2"
 const MeasuredProfile = "azure-hcl-rsa-sha256-boot-ima/2"
 const MeasuredModel = "snapshot-baseline/2"
+const StrictContext = "attested-snapshot/3"
+const StrictProfile = "azure-hcl-rsa-sha256-ima-replay-vcek/3"
+const StrictModel = "snapshot-baseline/3"
 const SnapshotMediaType = "application/vnd.confido.attested-snapshot-v1+json"
 const snapshotOID = "1.3.6.1.4.1.57264.1.19.1"
 
@@ -63,6 +68,7 @@ type SnapshotEvidence struct {
 type snapshotScheme struct {
 	handler.ISchemeHandler
 	measured bool
+	strict   bool
 	raw      []byte
 	evidence SnapshotEvidence
 	tsm      []byte
@@ -128,6 +134,9 @@ func (s *snapshotScheme) prepare() error {
 	profile := SnapshotProfile
 	if s.measured {
 		profile = MeasuredProfile
+	}
+	if s.strict {
+		profile = StrictProfile
 	}
 	if decode(s.raw, &s.evidence) != nil || s.evidence.Profile != profile {
 		return badSnapshot()
@@ -255,7 +264,8 @@ func (s *snapshotScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, a []*c
 		return badSnapshot()
 	}
 	root.ProductLine = product
-	if verify.SnpAttestation(&spb.Attestation{Report: report, CertificateChain: chain}, &verify.Options{Now: now, DisableCertFetching: true, CheckRevocations: false, TrustedRoots: map[string][]*trust.AMDRootCerts{product: {root}}}) != nil {
+	attestation := &spb.Attestation{Report: report, CertificateChain: chain}
+	if verify.SnpAttestation(attestation, &verify.Options{Now: now, DisableCertFetching: true, CheckRevocations: false, TrustedRoots: map[string][]*trust.AMDRootCerts{product: {root}}}) != nil {
 		return badSnapshot()
 	}
 	// SnpAttestation uses a protobuf projection internally. Also authenticate
@@ -264,6 +274,17 @@ func (s *snapshotScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, a []*c
 	vcek, err := trust.ParseCert(chain.VcekCert)
 	if err != nil || verify.SnpReportSignature(s.report, vcek) != nil {
 		return badSnapshot()
+	}
+	if s.strict {
+		ext, err := kds.VcekCertificateExtensions(vcek)
+		if err != nil || ext.StructVersion != 0 || kds.ProductLineOfProductName(ext.ProductName) != product || bytes.Equal(report.ChipId, make([]byte, abi.ChipIDSize)) {
+			return badSnapshot()
+		}
+		zero := 0
+		opts := &validate.Options{GuestPolicy: abi.SnpPolicy{SMT: true}, VMPL: &zero, PermitProvisionalFirmware: false}
+		if validate.SnpAttestation(attestation, opts) != nil {
+			return badSnapshot()
+		}
 	}
 	if len(s.nonce) != 32 || len(s.evidence.Message) > 4096 || len(s.evidence.Signature) > 512 || len(s.evidence.PCRs) < 11 || len(s.evidence.PCRs) > 24 {
 		return badSnapshot()
@@ -357,6 +378,15 @@ func (s *snapshotScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, a []*c
 		}
 		s.facts["measurement"] = details
 		s.facts["coverage"] = "enrolled PCR10, SHA256 PCR0..9 boot aggregate and exact ordered IMA baseline"
+	}
+	if s.strict {
+		replay, err := common.ToMapViaJSON(replayIMA(s.evidence.IMA, pcrs[10]))
+		if err != nil {
+			return internal()
+		}
+		s.facts["replay"] = replay
+		s.facts["vcek_correspondence"] = true
+		s.facts["coverage"] = "boot aggregate, exact manifest, enrolled PCR10, content replay and authenticated VCEK correspondence"
 	}
 	return nil
 }

@@ -5,11 +5,14 @@ import (
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
+	"github.com/google/go-sev-guest/kds"
 	"testing"
 	"time"
 
@@ -34,6 +37,16 @@ func makeSnapshot(t *testing.T, measured bool, change func(*SnapshotEvidence)) (
 	return signedSnapshot(t, measured, change, tpm2.AlgSHA256)
 }
 func signedSnapshot(t *testing.T, measured bool, change func(*SnapshotEvidence), bank tpm2.Algorithm) ([]byte, SnapshotEvidence, []byte) {
+	return signFixture(t, measured, change, bank, nil)
+}
+
+type strictFixture struct {
+	report        string
+	isolateReplay bool
+	floor         uint64
+}
+
+func signFixture(t *testing.T, measured bool, change func(*SnapshotEvidence), bank tpm2.Algorithm, strict *strictFixture) ([]byte, SnapshotEvidence, []byte) {
 	t.Helper()
 	ak, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -45,7 +58,42 @@ func signedSnapshot(t *testing.T, measured bool, change func(*SnapshotEvidence),
 	copy(reportData[:], hash[:])
 	raw := stest.TestRawReport(reportData)
 	binary.LittleEndian.PutUint64(raw[8:], abi.SnpPolicyToBytes(abi.SnpPolicy{}))
-	signer, err := stest.DefaultTestOnlyCertChain("Milan-B1", time.Now().Add(-time.Hour))
+	when := time.Now().Add(-time.Hour)
+	builder := stest.AmdSignerBuilder{Keys: stest.DefaultAmdKeys(), ProductName: "Milan-B1", CSPID: "go-sev-guest", ArkCreationTime: when, AskCreationTime: when, AsvkCreationTime: when, VcekCreationTime: when, VlekCreationTime: when}
+	if strict != nil {
+		builder.HWID[0] = 42
+		builder.TCB = 2
+		builder.VcekCustom.Extensions = stest.CustomExtensions(kds.TCBParts{BlSpl: 2}, builder.HWID[:], "", "Milan-B1")
+		copy(raw[416:480], builder.HWID[:])
+		raw[384] = 2                          // Reported BL SPL matches certified BL SPL.
+		raw[56], raw[480], raw[496] = 4, 4, 1 // Current, Committed and Launch have distinct roles.
+		switch strict.report {
+		case "hwid":
+			raw[416]++
+		case "masked":
+			clear(raw[416:480])
+		case "lower":
+			raw[384]--
+		case "higher":
+			raw[384]++
+		case "provisional":
+			raw[480]--
+		case "missing", "malformed":
+			exts := builder.VcekCustom.Extensions
+			for i, x := range exts {
+				if x.Id.Equal(kds.OidBlSpl) {
+					if strict.report == "missing" {
+						exts = append(exts[:i], exts[i+1:]...)
+					} else {
+						exts[i].Value = []byte{2, 1}
+					}
+					break
+				}
+			}
+			builder.VcekCustom.Extensions = exts
+		}
+	}
+	signer, err := builder.TestOnlyCertChain()
 	if err != nil {
 		t.Fatal("platform chain")
 	}
@@ -88,6 +136,27 @@ func signedSnapshot(t *testing.T, measured bool, change func(*SnapshotEvidence),
 			entry.Filename = name
 			ev.IMA = append(ev.IMA, entry)
 		}
+	}
+	if strict != nil {
+		ev.Profile = StrictProfile
+		pcr := make([]byte, 32)
+		for i, entry := range ev.IMA {
+			data, ok := imaNGData(entry)
+			if !ok {
+				t.Fatal("strict fixture entry")
+			}
+			ev.IMA[i].TemplateHash = fmt.Sprintf("%x", sha1.Sum(data))
+			event := sha256.Sum256(data)
+			next := sha256.Sum256(append(pcr, event[:]...))
+			pcr = next[:]
+		}
+		ev.PCRs[10] = pcr
+	}
+	enrolledPCR := bytes.Clone(ev.PCRs[10])
+	if strict != nil && strict.isolateReplay && change != nil {
+		change(&ev)
+		enrolledPCR = bytes.Clone(ev.PCRs[10])
+		change = nil
 	}
 	baseline, err := canonicalIMA(ev.IMA, measured)
 	if err != nil {
@@ -150,6 +219,14 @@ func signedSnapshot(t *testing.T, measured bool, change func(*SnapshotEvidence),
 			(*cm.Triples.AttestVerifKeys)[0].Environment.Class.Model = &signer.Ark.Subject.CommonName
 		}
 		if cm.Triples.ReferenceValues != nil {
+			if strict != nil {
+				for i, m := range ref.Measurements.Values {
+					id, _ := m.Key.GetKeyUint()
+					if id == 647 {
+						ref.Measurements.Values[i].Val.SVN = comid.MustNewTaggedMinSVN(strict.floor)
+					}
+				}
+			}
 			cm.Triples.ReferenceValues.Values = []comid.ValueTriple{*ref}
 			snap := *ref
 			snap.Environment.Class = comid.NewClassOID(snapshotOID)
@@ -158,7 +235,7 @@ func signedSnapshot(t *testing.T, measured bool, change func(*SnapshotEvidence),
 			for _, pair := range []struct {
 				key   uint64
 				value []byte
-			}{{10, ev.PCRs[10]}, {11, baselineHash[:]}} {
+			}{{10, enrolledPCR}, {11, baselineHash[:]}} {
 				m := comid.Measurement{}
 				m.Key, _ = comid.NewMkeyUint(pair.key)
 				d := comid.Digests{*comid.NewDigestIntAlg(1, pair.value)}
@@ -190,6 +267,9 @@ func signedSnapshot(t *testing.T, measured bool, change func(*SnapshotEvidence),
 			t.Fatal(err)
 		}
 		cfg.Model.ID = MeasuredModel
+	}
+	if strict != nil {
+		cfg.SchemaVersion, cfg.Model.ID = 4, StrictModel
 	}
 	return encode(cfg), ev, nonce
 }

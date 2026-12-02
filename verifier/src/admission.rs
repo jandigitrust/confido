@@ -9,6 +9,8 @@ pub const EAR_PROFILE: &str = "tag:github.com,2023:veraison/ear";
 pub const CONTEXT: &str = "attested-snapshot/1";
 pub const MEASURED_CONTEXT: &str = "attested-snapshot/2";
 pub const MEASURED_PROFILE: &str = "azure-hcl-rsa-sha256-boot-ima/2";
+pub const STRICT_CONTEXT: &str = "attested-snapshot/3";
+pub const STRICT_PROFILE: &str = "azure-hcl-rsa-sha256-ima-replay-vcek/3";
 pub const PRODUCER_PROFILE: &str = "azure-hcl-rsa-sha256-enrolled-pcr10/1";
 
 /// Caller-selected native appraisal contract.
@@ -18,6 +20,8 @@ pub enum SnapshotContext {
     Enrolled,
     #[serde(rename = "attested-snapshot/2")]
     Measured,
+    #[serde(rename = "attested-snapshot/3")]
+    Strict,
 }
 impl std::str::FromStr for SnapshotContext {
     type Err = AdmissionError;
@@ -25,6 +29,7 @@ impl std::str::FromStr for SnapshotContext {
         match s {
             CONTEXT => Ok(Self::Enrolled),
             MEASURED_CONTEXT => Ok(Self::Measured),
+            STRICT_CONTEXT => Ok(Self::Strict),
             _ => Err(AdmissionError::Unsupported),
         }
     }
@@ -34,6 +39,7 @@ impl SnapshotContext {
         match self {
             Self::Enrolled => PRODUCER_PROFILE,
             Self::Measured => MEASURED_PROFILE,
+            Self::Strict => STRICT_PROFILE,
         }
     }
 }

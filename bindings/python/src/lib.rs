@@ -13,8 +13,16 @@ fn admit_result(
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     serde_json::to_string(&admitted).map_err(|_| PyValueError::new_err("result encoding failed"))
 }
+#[pyfunction]
+fn snapshot_profile(context: &str) -> PyResult<&'static str> {
+    context
+        .parse::<confido::SnapshotContext>()
+        .map(|c| c.profile())
+        .map_err(|e| PyValueError::new_err(e.to_string()))
+}
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(snapshot_profile, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add_function(wrap_pyfunction!(admit_result, m)?)?;
     m.add_function(wrap_pyfunction!(build_info, m)?)?;

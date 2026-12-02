@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"github.com/google/go-tpm/legacy/tpm2"
 	"github.com/lestrrat-go/jwx/v3/jwk"
 	"github.com/veraison/services/vts/earsigner"
 	"io"
@@ -127,11 +128,13 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 	}
 	cfg, ev, nonce := makeSnapshot(t, true, nil)
 	runSDKConsumers(t, cfg, ev, nonce, nil, false)
+	cfg, ev, nonce = signFixture(t, true, nil, tpm2.AlgSHA256, &strictFixture{})
+	runSDKConsumers(t, cfg, ev, nonce, nil, false)
 }
 
 // Exercise ordinary collection, request, expectation and EAR APIs. For a fresh
 // stage the mTLS test frontend forwards collection to the isolated JAN listener.
-func runSDKConsumers(t *testing.T, cfg []byte, ev SnapshotEvidence, nonce, originalWire []byte, live bool) {
+func runSDKConsumers(t *testing.T, cfg []byte, ev SnapshotEvidence, nonce, originalWire []byte, live bool) map[string]any {
 	t.Helper()
 	cli, library := os.Getenv("CONFIDO_SNAPSHOT_CLI"), os.Getenv("CONFIDO_SNAPSHOT_LIBRARY")
 	_, private, err := ed25519.GenerateKey(rand.Reader)
@@ -176,6 +179,27 @@ func runSDKConsumers(t *testing.T, cfg []byte, ev SnapshotEvidence, nonce, origi
 	wire := encode(map[string]any{"profile": "azure-snp-vtpm-ima/1", "wireVersion": 1, "certificate": toInts(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ev.Certificate})), "evidence": map[string]any{"report": toInts(ev.HCL), "quote": map[string]any{"message": toInts(ev.Message), "signature": toInts(ev.Signature), "pcr_banks": []any{map[string]any{"algo": "Sha256", "pcr_values": pcrs}}}, "ima_measurements": ev.IMA}})
 	if originalWire != nil {
 		wire = originalWire
+	}
+	// Issue affirming EARs under the same verifier key for each weaker
+	// contract. Exercise actual wrapper admission with the stronger expectation.
+	if originalWire == nil {
+		for _, measured := range []bool{false, true} {
+			if measured && engine.context != StrictContext {
+				continue
+			}
+			cfg, e, n := makeSnapshot(t, measured, nil)
+			weak, err := New(signer, cfg)
+			if err != nil {
+				t.Fatal("weaker engine")
+			}
+			w := Request{4, weak.context, n, encode(e), weak.materialSHA256, weak.modelSHA256}
+			token, err := weak.Verify(t.Context(), encode(w))
+			weak.Close()
+			if err != nil {
+				t.Fatal("weaker native invocation")
+			}
+			files[fmt.Sprintf("weaker-%t", measured)] = token
+		}
 	}
 	files["wire"] = wire
 	handler, err := NewHTTPHandler(engine, 4, 5*time.Second)
@@ -228,10 +252,6 @@ func runSDKConsumers(t *testing.T, cfg []byte, ev SnapshotEvidence, nonce, origi
 	negative := r
 	negative.Evidence = encode(invalid)
 	files["negative-request"] = encode(negative)
-	files["negative-token"], err = engine.Verify(t.Context(), files["negative-request"])
-	if err != nil {
-		t.Fatal("negative appraisal invocation")
-	}
 
 	for name, data := range files {
 		if os.WriteFile(filepath.Join(dir, name), data, 0600) != nil {
@@ -302,6 +322,19 @@ func runSDKConsumers(t *testing.T, cfg []byte, ev SnapshotEvidence, nonce, origi
 		}
 	}
 
+	outcomes := map[string]any{"rust": map[string]string{"request_sha256": digest(collected), "native": "affirming", "mtls": "affirming"}}
+	for name, env := range map[string]string{"python": "CONFIDO_SNAPSHOT_PYTHON", "wasm": "CONFIDO_SNAPSHOT_BROWSER_SDK"} {
+		if os.Getenv(env) == "" {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, name+"-result"))
+		var summary map[string]string
+		if err != nil || json.Unmarshal(raw, &summary) != nil || summary["context"] != engine.context || len(summary["request_sha256"]) != 64 {
+			t.Fatal("SDK outcome metadata")
+		}
+		outcomes[name] = summary
+	}
+	return outcomes
 }
 
 // Read only the native outcome for assertions; this is not a result translator.

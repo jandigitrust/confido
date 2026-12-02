@@ -10,7 +10,7 @@ import weakref
 import json
 import time
 from urllib.parse import urlsplit
-from ._native import build_info as _info, admit_result as _admit, snapshot_request_from_wire as _request, prepare_expectation as _prepare, __version__
+from ._native import snapshot_profile, build_info as _info, admit_result as _admit, snapshot_request_from_wire as _request, prepare_expectation as _prepare, __version__
 
 MAX_BYTES = 16 * 1024 * 1024
 
@@ -89,7 +89,7 @@ def appraise_remote(client, endpoint, request, verifier_key, expectation):
     return admit_result(bytes(token), verifier_key, expectation)
 
 
-__all__ = ["collect_snapshot", "NativeEngine", "appraise_remote", "admit_result", "build_info", "snapshot_request_from_wire", "prepare_expectation", "__version__"]
+__all__ = ["collect_snapshot", "snapshot_profile", "NativeEngine", "appraise_remote", "admit_result", "build_info", "snapshot_request_from_wire", "prepare_expectation", "__version__"]
 
 
 def snapshot_request_from_wire(context, response, certificate_table, nonce, material_sha256, model_sha256):
@@ -110,6 +110,7 @@ def build_info():
 
 def collect_snapshot(context, client, endpoint, certificate_table, nonce, material_sha256, model_sha256):
     """Collect wire-v1 evidence using the caller's challenge and HTTPS client."""
+    snapshot_profile(context)
     url = urlsplit(endpoint)
     if url.scheme != "https" or url.username or url.password or url.fragment or len(nonce) != 32:
         raise ValueError("invalid producer endpoint or challenge")

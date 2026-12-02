@@ -41,6 +41,8 @@ def main(library, endpoint):
         if weaker != selected:
             rejected(prepare_expectation, weaker, request, *selection, *window)
             rejected(admit_result, read("token"), key, dict(expected, context=weaker))
+    for path in Path(".").glob("weaker-*"):
+        rejected(admit_result, path.read_bytes(), key, expected)
     token = read("token")
     damaged = bytearray(token)
     damaged[-10] ^= 1
@@ -69,6 +71,8 @@ def main(library, endpoint):
         assert status(appraise_remote(client, endpoint, collected, key, attempt)) == "affirming"
         assert status(engine.appraise(negative, key, applicable)) == "contraindicated"
         assert status(appraise_remote(client, endpoint, negative, key, applicable)) == "contraindicated"
+        Path("python-result").write_text(json.dumps({"request_sha256": attempt["request_sha256"],
+            "context": selected, "native": "affirming", "mtls": "affirming", "negative": "contraindicated"}))
 
 
 if __name__ == "__main__":

@@ -116,8 +116,7 @@
   ],
   "unperformed_validation": [
     "No production deployment, registry/publisher integration, revocation service, cross-platform qualification or formal proof.",
-    "No old 35-case byte-equality acceptance; legacy invocation and native scoped EAR have intentionally different contracts.",
-    "No IMA replay, AK creation/residence proof, historical-time replay or deployed browser mTLS/CORS qualification.",
+    "No AK creation/residence proof, historical-time replay or deployed browser mTLS/CORS qualification.",
     "Other collector builds and hardware beyond the recorded and isolated JAN Genoa cases require separate qualification."
   ],
   "sdk_version": "0.3.0-alpha.1",
@@ -134,7 +133,8 @@
       "request_version": 4,
       "configuration_version": 2,
       "status": "implemented",
-      "measurement_method": "enrolled PCR10 plus exact canonical IMA snapshot; no replay"
+      "measurement_method": "enrolled PCR10 plus exact canonical IMA snapshot; no replay",
+      "model": "snapshot-baseline/1"
     },
     {
       "context": "attested-snapshot/2",
@@ -144,6 +144,15 @@
       "model": "snapshot-baseline/2",
       "status": "implemented",
       "measurement_method": "enrolled SHA256 PCR10, kernel SHA256 boot aggregate over PCR0..9, exact ordered canonical ima-ng manifest, 40-hex ASCII template digest field"
+    },
+    {
+      "context": "attested-snapshot/3",
+      "profile": "azure-hcl-rsa-sha256-ima-replay-vcek/3",
+      "model": "snapshot-baseline/3",
+      "configuration_version": 4,
+      "request_version": 4,
+      "status": "implemented",
+      "measurement_method": "Independent enrolled PCR10, boot aggregate, exact ordered manifest and every SHA256 ima-ng event extended from zero to quoted PCR10. VCEK correspondence and committed firmware required."
     }
   ],
   "snapshot_links": [
@@ -223,6 +232,13 @@
       "status": "implemented",
       "owner": "native quote verification, CoMID keys 10/11/12, OPA",
       "consequence": "SNP v2/v5 and exact declared HCL runtime data with zero-only trailing padding. Signed boot status, exact equality, counts and up to eight mismatch positions and field names. Full replay, system-wide completeness, AK residence, revocation and workload TLS session remain outside coverage."
+    },
+    {
+      "id": "jan_replay_and_vcek_correspondence",
+      "context": "attested-snapshot/3",
+      "status": "implemented",
+      "owner": "native measurement provider, go-sev-guest verify/validate, CoMID and OPA",
+      "consequence": "Requires boot aggregate, exact ordered manifest and enrolled PCR10 plus template content integrity, complete SHA256 replay from zero and authenticated VCEK HWID/reported TCB correspondence. Rejects masked identity, provisional firmware and ambiguous names."
     }
   ]
 }

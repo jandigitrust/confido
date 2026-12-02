@@ -33,6 +33,7 @@ const genoaPolicy = "7d3cf06255a691ecec351bfbeaa147317eb2de272a96969d437b051e8ac
 
 // Frozen result of translating the stage enrollment and fixed measured Rego.
 const genoaMaterial = "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78"
+const strictGenoaModel = "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e"
 const genoaModel = "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d"
 const genoaReference = "31d1655c424507116f1f39adbbab5d02b35524756fb7c95eb5fce4ca7672086b"
 
@@ -161,6 +162,11 @@ func genoaConfig(t *testing.T, policy, reference, chain []byte) ([]byte, []byte,
 // Opt-in private replay. No credentials, signed messages, raw evidence or
 // application identities are logged. Only hashes and outcome metadata leave the test.
 func TestGenoaHardware(t *testing.T) {
+	for _, selected := range []string{MeasuredContext, StrictContext} {
+		t.Run(selected, func(t *testing.T) { qualifyGenoa(t, selected) })
+	}
+}
+func qualifyGenoa(t *testing.T, selected string) {
 	archive := os.Getenv("CONFIDO_GENOA_ARCHIVE")
 	if archive == "" {
 		t.Skip("private Genoa acceptance inputs required")
@@ -179,6 +185,16 @@ func TestGenoaHardware(t *testing.T) {
 		t.Fatal("archive shape")
 	}
 	cfg, ark, ask := genoaConfig(t, readPrivate(t, os.Getenv("CONFIDO_GENOA_POLICY")), a.Inputs["reference"], a.Inputs["amd_chain"])
+	wantModel := genoaModel
+	if selected == StrictContext {
+		var c Configuration
+		if decode(cfg, &c) != nil {
+			t.Fatal("configuration")
+		}
+		c.SchemaVersion, c.Model.ID = 4, StrictModel
+		cfg = encode(c)
+		wantModel = strictGenoaModel
+	}
 	table := abi.CertsFromProto(&spb.CertificateChain{ArkCert: ark, AskCert: ask, VcekCert: a.Inputs["vcek"]}).Marshal()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -195,8 +211,8 @@ func TestGenoaHardware(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer engine.Close()
-	if engine.materialSHA256 != genoaMaterial || engine.modelSHA256 != genoaModel {
-		t.Fatal("stage material/model drift")
+	if engine.materialSHA256 != genoaMaterial || engine.modelSHA256 != wantModel {
+		t.Fatalf("stage material/model drift: %s", engine.modelSHA256)
 	}
 	h, err := NewHTTPHandler(engine, 4, 5*time.Second)
 	if err != nil {
@@ -242,7 +258,7 @@ func TestGenoaHardware(t *testing.T) {
 		}
 		write("wire", wire)
 		write("nonce", nonce)
-		request := call("prepare-wire", MeasuredContext, "wire", "table", "nonce", engine.materialSHA256, engine.modelSHA256)
+		request := call("prepare-wire", engine.context, "wire", "table", "nonce", engine.materialSHA256, engine.modelSHA256)
 		write("request", request)
 		start, end := time.Now().Unix()-5, time.Now().Unix()+60
 		if source == "fresh" {
@@ -272,9 +288,16 @@ func TestGenoaHardware(t *testing.T) {
 			if json.Unmarshal(result, &ear) != nil {
 				t.Fatal("admitted claims")
 			}
-			var facts struct{ Measurement measurementComparison }
+			var facts struct {
+				Measurement    measurementComparison
+				Replay         replayResult
+				Correspondence bool `json:"vcek_correspondence"`
+			}
 			if json.Unmarshal(ear.Claims.Submods["SEVSNP"].Annotations["confido_authenticated_v1"], &facts) != nil || !facts.Measurement.Exact || facts.Measurement.Boot != "match" {
 				t.Fatal("missing measured assurance")
+			}
+			if selected == StrictContext && (!facts.Replay.Match || !facts.Correspondence || facts.Replay.Processed != facts.Measurement.Observed) {
+				t.Fatal("missing strict assurance")
 			}
 			if source == "recorded" && args[0] == "appraise-native" {
 				for _, variant := range []string{"signature", "wrong_context", "wrong_selection", "expired", "unrelated_challenge"} {
@@ -312,14 +335,16 @@ func TestGenoaHardware(t *testing.T) {
 					records = append(records, map[string]any{"source": "recorded EAR", "case": variant, "result": "result-admission failure"})
 				}
 			}
-			records = append(records, map[string]any{"source": source, "consumer": args[0], "verifier_public_key_sha256": digest(key.Public().(ed25519.PublicKey)), "native_status": outcome, "rust_admitted": true, "ear_sha256": digest([]byte(ear.Token)), "not_before": start, "not_after": end, "issued_at": ear.Claims.IAT, "wire_sha256": digest(wire), "nonce_sha256": digest(nonce), "request_sha256": digest(request), "material_sha256": engine.materialSHA256, "model_sha256": engine.modelSHA256, "measurement": facts.Measurement})
+			records = append(records, map[string]any{"source": source, "consumer": args[0], "verifier_public_key_sha256": digest(key.Public().(ed25519.PublicKey)), "native_status": outcome, "rust_admitted": true, "ear_sha256": digest([]byte(ear.Token)), "not_before": start, "not_after": end, "issued_at": ear.Claims.IAT, "wire_sha256": digest(wire), "nonce_sha256": digest(nonce), "request_sha256": digest(request), "material_sha256": engine.materialSHA256, "model_sha256": engine.modelSHA256, "measurement": facts.Measurement, "context": selected, "replay": facts.Replay, "vcek_correspondence": facts.Correspondence})
 		}
 		var current Request
 		var original SnapshotEvidence
 		if decode(request, &current) != nil || decode(current.Evidence, &original) != nil {
 			t.Fatal("prepared snapshot")
 		}
-		runSDKConsumers(t, cfg, original, nonce, wire, source == "fresh" && os.Getenv("CONFIDO_JAN_LIVE") == "1")
+		live := source == "fresh" && os.Getenv("CONFIDO_JAN_LIVE") == "1"
+		adapters := runSDKConsumers(t, cfg, original, nonce, wire, live)
+		records = append(records, map[string]any{"source": source, "context": selected, "live_collector": live, "sdk_outcomes": adapters})
 		if source == "recorded" {
 			archivedCert = bytes.Clone(original.Certificate)
 		} else {
@@ -431,6 +456,9 @@ func TestGenoaHardware(t *testing.T) {
 
 	}
 	if dst := os.Getenv("CONFIDO_GENOA_RECORD"); dst != "" {
+		if selected == StrictContext {
+			dst += ".strict.json"
+		}
 		if os.WriteFile(dst, encode(records), 0600) != nil {
 			t.Fatal("record write")
 		}

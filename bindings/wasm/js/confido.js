@@ -2,8 +2,9 @@
  * WASM authenticates its ORIGINAL EAR and local expectation. Browser TLS cannot
  * supply attested peer ownership or a TLS exporter to this module.
  */
-import initialize, {admit_result as admit, build_info as info, snapshot_request_from_wire as wireRequest, prepare_expectation as prepare} from './_native.js';
+import initialize, {snapshot_profile, admit_result as admit, build_info as info, snapshot_request_from_wire as wireRequest, prepare_expectation as prepare} from './_native.js';
 export default initialize;
+export {snapshot_profile};
 export const capabilities = Object.freeze({offlineEvidenceAppraisal: false, remoteAppraisal: true, resultAdmission: true, attestedPeerAuthentication: false});
 export const build_info = () => JSON.parse(info());
 export function admit_result(token, verifierKey, expectation, observedAt = Math.floor(Date.now()/1000)) {
@@ -18,11 +19,15 @@ export async function appraise_remote(endpoint, request, verifierKey, expectatio
   if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw Error('Explicit HTTPS verifier endpoint required');
   const response = await send(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:request, redirect:'error', signal});
   if (!response.ok) throw Error('Verifier invocation failed');
+  return admit_result(await readBounded(response),verifierKey,expectation);
+}
+
+async function readBounded(response) {
   const reader = response.body.getReader(); let size=0; const chunks=[];
   try { while (true) {const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>16*1024*1024)throw Error('Response size limit');chunks.push(value);} }
   finally {await reader.cancel();reader.releaseLock();}
   const token=new Uint8Array(size);let offset=0;for(const chunk of chunks){token.set(chunk,offset);offset+=chunk.length;}
-  return admit_result(token,verifierKey,expectation);
+  return token;
 }
 
 function bounded(bytes, name) {
@@ -38,4 +43,16 @@ export function prepare_expectation(context,request,nonce,material,model,from,to
   bounded(request,'Request');bounded(nonce,'Nonce');
   if (nonce.length!==32 || material.length!==64 || model.length!==64) throw Error('Invalid independent context');
   return JSON.parse(prepare(context,request,nonce,material,model,from,to));
+}
+
+export async function collect_snapshot(context, endpoint, table, nonce, material, model, {fetch: send = fetch, signal} = {}) {
+  snapshot_profile(context);
+  const url = new URL(endpoint);
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw Error('Explicit HTTPS producer endpoint required');
+  bounded(nonce,'Nonce');
+  if (nonce.length !== 32) throw Error('Invalid challenge');
+  const response = await send(url,{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',signal,
+    body:JSON.stringify({nonce:btoa(String.fromCharCode(...nonce))})});
+  if (!response.ok) throw Error('Producer invocation failed');
+  return snapshot_request_from_wire(context,await readBounded(response),table,nonce,material,model);
 }

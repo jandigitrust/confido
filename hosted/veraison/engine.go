@@ -78,7 +78,8 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 		return nil, err
 	}
 	snapshot := cfg.SchemaVersion == 2 && cfg.Model.ID == SnapshotModel
-	measured := cfg.SchemaVersion == 3 && cfg.Model.ID == MeasuredModel
+	strict := cfg.SchemaVersion == 4 && cfg.Model.ID == StrictModel
+	measured := strict || cfg.SchemaVersion == 3 && cfg.Model.ID == MeasuredModel
 	if (!snapshot && !measured && (cfg.SchemaVersion != 1 || cfg.Model.ID != ModelID)) || cfg.Model.MinimumGuestSVN == nil || len(cfg.CoRIM) == 0 {
 		return nil, fail("invalid_policy")
 	}
@@ -169,6 +170,10 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 		if measured {
 			selectedContext = MeasuredContext
 			rules = strings.Replace(rules, "} else =", " evidence.confido_authenticated_v1.measurement.boot == \"match\"\n evidence.confido_authenticated_v1.measurement.exact == true\n} else =", 1)
+		}
+		if strict {
+			selectedContext = StrictContext
+			rules = strings.Replace(rules, "} else =", " evidence.confido_authenticated_v1.replay.match == true\n evidence.confido_authenticated_v1.vcek_correspondence == true\n} else =", 1)
 		}
 		rules = strings.ReplaceAll(rules, ModelID, cfg.Model.ID)
 	}
@@ -281,7 +286,7 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 	base := handler.MustNewSchemeImplementationWrapper(sevsnp.Descriptor, sevsnp.NewImplementation())
 	var scheme handler.ISchemeHandler = &scopedScheme{ISchemeHandler: base, data: request.Evidence}
 	if e.requestVersion == 4 {
-		scheme = &snapshotScheme{measured: e.context == MeasuredContext, ISchemeHandler: base, raw: request.Evidence, nonce: request.Nonce, store: e.material}
+		scheme = &snapshotScheme{measured: e.context == MeasuredContext || e.context == StrictContext, strict: e.context == StrictContext, ISchemeHandler: base, raw: request.Evidence, nonce: request.Nonce, store: e.material}
 	}
 	association := map[string]any{"context": e.context, "request_sha256": digest(raw), "evidence_sha256": digest(request.Evidence), "material_sha256": e.materialSHA256, "model_sha256": e.modelSHA256}
 	if e.requestVersion == 4 {
@@ -292,6 +297,11 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 	if e.context == MeasuredContext {
 		association["profile"] = MeasuredProfile
 		association["coverage"] = "SNP-v2/v5, HCL, RSA-SHA256 quote, enrolled PCR10, Linux SHA256 boot aggregate and exact ordered IMA baseline"
+	}
+	if e.context == StrictContext {
+		association["profile"] = StrictProfile
+		association["coverage"] = "enrolled PCR10, SHA256 boot aggregate, ordered manifest, Linux ima-ng replay and VCEK HWID/reported TCB correspondence"
+		association["assumptions"] = "JAN wire-v1 on x86 Linux; cold-boot zero PCR10; operator-approved HCL creator and CoRIM; no revocation, protected AK or workload TLS proof; current verifier clock; caller challenge window; measurement policy and collector visibility bound coverage"
 	}
 	associationKey := fmt.Sprintf("confido-native-v%d", e.requestVersion)
 	signer := associationSigner{e.signer, association, associationKey}

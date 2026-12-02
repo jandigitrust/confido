@@ -1,7 +1,7 @@
 // Actual compiled WASM consumes original Go EAR. Network injection tests only
 // the JS transport boundary; this is not a live browser/mTLS deployment test.
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir,writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 let stage='initialize';
 async function main(){
@@ -13,6 +13,10 @@ const key=new Uint8Array(await readFile('key'));
 const request=new Uint8Array(await readFile('request'));
 const expected=JSON.parse(await readFile('expectation','utf8'));
 stage='original-ear';
+for (const name of (await readdir('.')).filter(name=>name.startsWith('weaker-'))){
+ const weaker=new Uint8Array(await readFile(name));
+ assert.throws(()=>sdk.admit_result(weaker,key,expected));
+}
 assert.equal(sdk.admit_result(token,key,expected).claims.submods.SEVSNP['ear.status'],'affirming');
 stage='mocked-http';
 let sent=0;
@@ -44,7 +48,10 @@ const transport={fetch:async(url,init)=>new Promise((resolve,reject)=>{
   response.on('error',reject);response.on('end',()=>resolve(new Response(Buffer.concat(chunks),{status:response.statusCode})));
  });req.on('error',reject);req.end(init.body);
 })};
-const remote=await sdk.appraise_remote(process.argv[3],derived,key,retained,transport);
+const endpoint=process.argv[3];
+const collected=await sdk.collect_snapshot(expected.context,endpoint.replace('/v4/appraise','/tee-report'),new Uint8Array(await readFile('table')),nonce,expected.material_sha256,expected.model_sha256,transport);
+const attempt=sdk.prepare_expectation(expected.context,collected,nonce,expected.material_sha256,expected.model_sha256,expected.not_before,expected.not_after);
+const remote=await sdk.appraise_remote(endpoint,collected,key,attempt,transport);
 const negative=new Uint8Array(await readFile('negative-request'));
 const applicable=sdk.prepare_expectation(expected.context,negative,nonce,expected.material_sha256,expected.model_sha256,expected.not_before,expected.not_after);
 assert.equal((await sdk.appraise_remote(process.argv[3],negative,key,applicable,transport)).claims.submods.SEVSNP['ear.status'],'contraindicated');
@@ -57,7 +64,7 @@ for(const weaker of ['attested-snapshot/1','attested-snapshot/2'].filter(c=>c!==
 }
 assert.throws(()=>sdk.admit_result(token,key,{...expected,not_after:0}));
 assert.equal(remote.claims.submods.SEVSNP['ear.status'],'affirming');
-console.log('compiled WASM plus real Node mTLS service appraisal passed');
+await writeFile('wasm-result',JSON.stringify({context:expected.context,request_sha256:attempt.request_sha256,mtls:'affirming',negative:'contraindicated'}));
 
 }
 main().catch(error=>{

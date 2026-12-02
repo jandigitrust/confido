@@ -75,3 +75,11 @@ pub fn prepare_expectation(
     .map_err(|e| JsValue::from_str(&e.to_string()))?;
     serde_json::to_string(&e).map_err(|_| JsValue::from_str("expectation encoding failed"))
 }
+
+#[wasm_bindgen]
+pub fn snapshot_profile(context: &str) -> Result<String, JsValue> {
+    context
+        .parse::<confido::SnapshotContext>()
+        .map(|c| c.profile().to_owned())
+        .map_err(|e| JsValue::from_str(&e.to_string()))
+}
