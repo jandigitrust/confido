@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net"
@@ -32,7 +33,7 @@ func (h *HTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, 401, internal())
 		return
 	}
-	if r.URL.Path == "/v3/selection" {
+	if r.URL.Path == fmt.Sprintf("/v%d/selection", h.engine.requestVersion) {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", "GET")
 			writeFailure(w, http.StatusMethodNotAllowed, fail("invalid_input"))
@@ -46,7 +47,7 @@ func (h *HTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, 410, fail("unsupported_version"))
 		return
 	}
-	if r.URL.Path != "/v3/appraise" {
+	if r.URL.Path != fmt.Sprintf("/v%d/appraise", h.engine.requestVersion) {
 		writeFailure(w, 404, fail("invalid_input"))
 		return
 	}

@@ -1,3 +1,7 @@
+> These are historical 0.2 serialized shapes, retained for saved records.
+> Confido 0.3 uses [native request-v4 and signed EAR](../hosted/veraison/README.md).
+> No current adapter reconstructs result-v2 or provides historical replay.
+
 # Confido JSON contracts
 
 This directory contains JSON Schema Draft 2020-12 descriptions of the Confido

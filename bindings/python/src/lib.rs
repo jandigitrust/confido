@@ -1,162 +1,56 @@
-//! Unified Python SDK: offline verification and native live client operations.
-mod verifier;
-
-use confido_client::{ClientConfig, LiveAttempt, PeerCheckedClient};
-use pyo3::{prelude::*, types::PyBytes};
-
-fn error(value: impl ToString) -> PyErr {
-    pyo3::exceptions::PyRuntimeError::new_err(value.to_string())
-}
-
-fn json_value(py: Python<'_>, value: &impl serde::Serialize) -> PyResult<Py<PyAny>> {
-    let encoded = serde_json::to_string(value).map_err(error)?;
-    Ok(py
-        .import("json")?
-        .call_method1("loads", (encoded,))?
-        .unbind())
-}
-
-/// A live attempt cannot be reconstructed from a serialized archive.
-#[pyclass]
-struct Attempt {
-    runtime: Option<tokio::runtime::Runtime>,
-    inner: Option<LiveAttempt>,
-}
-
-#[pymethods]
-impl Attempt {
-    #[getter]
-    fn result(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_value(
-            py,
-            self.inner
-                .as_ref()
-                .ok_or_else(|| error("Attempt already consumed"))?
-                .result(),
-        )
-    }
-
-    #[getter]
-    fn archive(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_value(
-            py,
-            self.inner
-                .as_ref()
-                .ok_or_else(|| error("Attempt already consumed"))?
-                .archive(),
-        )
-    }
-
-    /// Check the live HTTPS peer and consume this attempt exactly once.
-    fn authenticate_peer(&mut self, py: Python<'_>) -> PyResult<Session> {
-        let attempt = self
-            .inner
-            .take()
-            .ok_or_else(|| error("Attempt already consumed"))?;
-        let runtime = self
-            .runtime
-            .take()
-            .ok_or_else(|| error("Runtime missing"))?;
-        let client = py
-            .detach(|| {
-                runtime
-                    .block_on(attempt.authenticate_peer())
-                    .map_err(|failure| failure.to_string())
-            })
-            .map_err(error)?;
-        Ok(Session { runtime, client })
-    }
-}
-
-#[pyclass]
-struct Session {
-    runtime: tokio::runtime::Runtime,
-    client: PeerCheckedClient,
-}
-
-#[pymethods]
-impl Session {
-    /// Only requests to the peer-checked origin are permitted.
-    fn request(
-        &self,
-        py: Python<'_>,
-        method: &str,
-        url: &str,
-        headers: Vec<(String, String)>,
-        body: &[u8],
-    ) -> PyResult<(u16, Vec<(String, String)>, Py<PyBytes>)> {
-        let body = body.to_vec();
-        let (status, headers, bytes) = py
-            .detach(|| {
-                self.runtime
-                    .block_on(self.client.request(method, url, &headers, body))
-                    .map_err(|failure| failure.to_string())
-            })
-            .map_err(error)?;
-        Ok((status, headers, PyBytes::new(py, &bytes).unbind()))
-    }
-}
-
+//! Python maps the relying-party result API; evidence appraisal is a backend call.
+use pyo3::{exceptions::PyValueError, prelude::*};
 #[pyfunction]
-#[pyo3(signature = (origin, verifier_policy, allow_untrusted_bootstrap = false))]
-fn appraise(
-    py: Python<'_>,
-    origin: &str,
-    verifier_policy: &[u8],
-    allow_untrusted_bootstrap: bool,
-) -> PyResult<Attempt> {
-    let config = ClientConfig::new(origin, verifier_policy.to_vec(), allow_untrusted_bootstrap)
-        .map_err(error)?;
-    let runtime = tokio::runtime::Runtime::new().map_err(error)?;
-    let attempt = py
-        .detach(|| {
-            runtime
-                .block_on(confido_client::appraise(&config))
-                .map_err(|failure| failure.to_string())
-        })
-        .map_err(error)?;
-    Ok(Attempt {
-        runtime: Some(runtime),
-        inner: Some(attempt),
-    })
+fn admit_result(
+    token: Vec<u8>,
+    verifier_key: Vec<u8>,
+    expectation_json: &str,
+    observed_at: i64,
+) -> PyResult<String> {
+    let expected = serde_json::from_str(expectation_json)
+        .map_err(|_| PyValueError::new_err("invalid local expectation"))?;
+    let admitted = confido::admit_result(&token, &verifier_key, &expected, observed_at)
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    serde_json::to_string(&admitted).map_err(|_| PyValueError::new_err("result encoding failed"))
 }
-
-#[pyfunction]
-fn build_info(py: Python<'_>) -> PyResult<Py<PyAny>> {
-    let info = serde_json::json!({
-        "core": confido::build_info(),
-        "client": confido_client::build_info(),
-        "wrapper": {
-            "version": env!("CONFIDO_PYTHON_VERSION"),
-            "source_sha256": env!("CONFIDO_SOURCE_SHA256"),
-            "target": env!("CONFIDO_TARGET"),
-            "rustc": env!("CONFIDO_RUSTC"),
-            "build_profile": env!("CONFIDO_BUILD_PROFILE"),
-            "flags": env!("CONFIDO_BUILD_FLAGS"),
-            "features": env!("CONFIDO_BUILD_FEATURES")
-        }
-    });
-    json_value(py, &info)
-}
-
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add("__version__", env!("CONFIDO_PYTHON_VERSION"))?;
-    m.add_function(wrap_pyfunction!(verifier::verify, m)?)?;
-    m.add_function(wrap_pyfunction!(verifier::inspect_requirements, m)?)?;
-    m.add_function(wrap_pyfunction!(verifier::verify_request_json, m)?)?;
-    m.add_function(wrap_pyfunction!(verifier::supported_profiles, m)?)?;
-    m.add(
-        "VerificationError",
-        m.py().get_type::<verifier::VerificationError>(),
-    )?;
-    m.add(
-        "VerificationInternalError",
-        m.py().get_type::<verifier::VerificationInternalError>(),
-    )?;
-    m.add_function(wrap_pyfunction!(appraise, m)?)?;
+    m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    m.add_function(wrap_pyfunction!(admit_result, m)?)?;
     m.add_function(wrap_pyfunction!(build_info, m)?)?;
-    m.add_class::<Attempt>()?;
-    m.add_class::<Session>()?;
+    m.add_function(wrap_pyfunction!(prepare_expectation, m)?)?;
+    m.add_function(wrap_pyfunction!(snapshot_request_from_wire, m)?)?;
     Ok(())
+}
+
+#[pyfunction]
+fn snapshot_request_from_wire(
+    response: Vec<u8>,
+    certificate_table: Vec<u8>,
+    nonce: Vec<u8>,
+    material: &str,
+    model: &str,
+) -> PyResult<Vec<u8>> {
+    confido::snapshot_request_from_wire(&response, &certificate_table, &nonce, material, model)
+        .map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+fn prepare_expectation(
+    request: Vec<u8>,
+    nonce: Vec<u8>,
+    material: &str,
+    model: &str,
+    not_before: i64,
+    not_after: i64,
+) -> PyResult<String> {
+    let e =
+        confido::Expectation::for_request(&request, &nonce, material, model, not_before, not_after)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    serde_json::to_string(&e).map_err(|_| PyValueError::new_err("expectation encoding failed"))
+}
+
+#[pyfunction]
+fn build_info() -> String {
+    serde_json::json!({"core":confido::build_info(),"wrapper":{"version":env!("CARGO_PKG_VERSION"),"source_sha256":env!("CONFIDO_SOURCE_SHA256")}}).to_string()
 }

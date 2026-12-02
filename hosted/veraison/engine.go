@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"strings"
 	"sync"
 
 	"github.com/google/uuid"
@@ -41,6 +42,9 @@ type Engine struct {
 	policies       *policymanager.PolicyManager
 	materialSHA256 string
 	modelSHA256    string
+	context        string
+	modelID        string
+	requestVersion int
 }
 
 func modelRules(min uint32) string {
@@ -73,7 +77,8 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 	if err := decode(raw, &cfg); err != nil {
 		return nil, err
 	}
-	if cfg.SchemaVersion != 1 || cfg.Model.ID != ModelID || cfg.Model.MinimumGuestSVN == nil || len(cfg.CoRIM) == 0 {
+	snapshot := cfg.SchemaVersion == 2 && cfg.Model.ID == SnapshotModel
+	if (!snapshot && (cfg.SchemaVersion != 1 || cfg.Model.ID != ModelID)) || cfg.Model.MinimumGuestSVN == nil || len(cfg.CoRIM) == 0 {
 		return nil, fail("invalid_policy")
 	}
 	// This invokes the SNP profile's registered CoMID triple validators;
@@ -156,11 +161,17 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 		return nil, internal()
 	}
 	rules := modelRules(*cfg.Model.MinimumGuestSVN)
+	selectedContext, selectedVersion := Context, 3
+	if snapshot {
+		selectedContext, selectedVersion = SnapshotContext, 4
+		rules = strings.Replace(rules, "} else =", " evidence.confido_authenticated_v1.snapshot_verified == true\n evidence.confido_authenticated_v1.snapshot_reference_match == true\n} else =", 1)
+		rules = strings.ReplaceAll(rules, ModelID, SnapshotModel)
+	}
 	if err := pm.Agent.Validate(context.Background(), rules); err != nil {
 		st.Fini()
 		return nil, internal()
 	}
-	pol, err := ps.Add(policy.PolicyKey{TenantId: "native", Scheme: "SEVSNP", Name: "opa"}, ModelID, "opa", rules)
+	pol, err := ps.Add(policy.PolicyKey{TenantId: "native", Scheme: "SEVSNP", Name: "opa"}, cfg.Model.ID, "opa", rules)
 	if err != nil {
 		st.Fini()
 		return nil, internal()
@@ -169,7 +180,7 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 		st.Fini()
 		return nil, internal()
 	}
-	return &Engine{diagnostics: diagnostics, signer: signer, material: st, policies: pm, materialSHA256: digest(cfg.CoRIM), modelSHA256: digest([]byte(rules))}, nil
+ return &Engine{diagnostics: diagnostics, signer: signer, material: st, policies: pm, materialSHA256: digest(cfg.CoRIM), modelSHA256: digest([]byte(rules)), context: selectedContext, modelID: cfg.Model.ID, requestVersion: selectedVersion}, nil
 }
 
 // Close drains current invocations and releases the independently owned store.
@@ -188,6 +199,7 @@ func (e *Engine) Close() error {
 type associationSigner struct {
 	earsigner.IEarSigner
 	association map[string]any
+	key         string
 }
 
 func (s associationSigner) Sign(result ear.AttestationResult) ([]byte, error) {
@@ -198,7 +210,7 @@ func (s associationSigner) Sign(result ear.AttestationResult) ([]byte, error) {
 		}
 		// Keep the expected association independent of objects handed to the
 		// signer, so an accidental in-place mutation is detected after signing.
-		(*app.VeraisonAnnotatedEvidence)["confido-native-v3"] = maps.Clone(s.association)
+		(*app.VeraisonAnnotatedEvidence)[s.key] = maps.Clone(s.association)
 	}
 	return s.IEarSigner.Sign(result)
 }
@@ -236,13 +248,17 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 	if err := decode(raw, &request); err != nil {
 		return nil, err
 	}
-	if request.SchemaVersion != 3 {
+	if request.SchemaVersion != e.requestVersion {
 		return nil, fail("unsupported_version")
 	}
-	if request.Context != Context {
+	if request.Context != e.context {
 		return nil, fail("unsupported_profile")
 	}
-	if len(request.Nonce) != 64 || len(request.Evidence) == 0 {
+	nonceSize := 64
+	if e.context == SnapshotContext {
+		nonceSize = 32
+	}
+	if len(request.Nonce) != nonceSize || len(request.Evidence) == 0 {
 		return nil, fail("invalid_context")
 	}
 	if request.MaterialSHA256 != e.materialSHA256 || request.ModelSHA256 != e.modelSHA256 {
@@ -258,9 +274,18 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 		return nil, internal()
 	}
 	base := handler.MustNewSchemeImplementationWrapper(sevsnp.Descriptor, sevsnp.NewImplementation())
-	scheme := &scopedScheme{ISchemeHandler: base, data: request.Evidence}
-	association := map[string]any{"context": Context, "request_sha256": digest(raw), "evidence_sha256": digest(request.Evidence), "material_sha256": e.materialSHA256, "model_sha256": e.modelSHA256}
-	signer := associationSigner{e.signer, association}
+	var scheme handler.ISchemeHandler = &scopedScheme{ISchemeHandler: base, data: request.Evidence}
+	if e.context == SnapshotContext {
+		scheme = &snapshotScheme{ISchemeHandler: base, raw: request.Evidence, nonce: request.Nonce, store: e.material}
+	}
+	association := map[string]any{"context": e.context, "request_sha256": digest(raw), "evidence_sha256": digest(request.Evidence), "material_sha256": e.materialSHA256, "model_sha256": e.modelSHA256}
+	if e.context == SnapshotContext {
+		association["profile"] = SnapshotProfile
+		association["coverage"] = "SNP-v2/HCL/RSA-SHA256; enrolled PCR10 and exact IMA snapshot; no replay or TLS ownership"
+		association["assumptions"] = "operator-approved platform/HCL metadata creator and CoRIM authority; no AK hardware creation/residency proof; no VCEK HWID/TCB correspondence; no revocation; current verifier clock; caller nonce reuse/attempt control; no log completeness or fresh underlying SNP assertion"
+	}
+	associationKey := fmt.Sprintf("confido-native-v%d", e.requestVersion)
+	signer := associationSigner{e.signer, association, associationKey}
 	vts := trustedservices.NewGRPC(registry[handler.ISchemeHandler]{scheme}, registry[handler.IEndorsementStorePlugin]{e.material}, e.policies, signer, nil, []string{e.material.GetName()}, zap.NewNop().Sugar()).(*trustedservices.GRPC)
 	// Pinned VTS exposes store initialization only through Init, which requires
 	// a real dialstring. Its temporary listener is never served.
@@ -279,7 +304,11 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 	}
 	_ = vts.Socket.Close()
 	defer vts.Server.Stop()
-	response, err := vts.GetAttestation(ctx, &proto.AttestationToken{TenantId: "native", Data: request.Evidence, MediaType: sevsnp.EvidenceMediaTypeTSMJson, Nonce: request.Nonce})
+	mediaType := sevsnp.EvidenceMediaTypeTSMJson
+	if e.context == SnapshotContext {
+		mediaType = SnapshotMediaType
+	}
+	response, err := vts.GetAttestation(ctx, &proto.AttestationToken{TenantId: "native", Data: request.Evidence, MediaType: mediaType, Nonce: request.Nonce})
 	if err != nil || response == nil || ctx.Err() != nil {
 		return nil, internal()
 	}
@@ -301,7 +330,7 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 		if app.VeraisonAnnotatedEvidence == nil {
 			return nil, internal()
 		}
-		got, _ := json.Marshal((*app.VeraisonAnnotatedEvidence)["confido-native-v3"])
+		got, _ := json.Marshal((*app.VeraisonAnnotatedEvidence)[associationKey])
 		want, _ := json.Marshal(association)
 		if !bytes.Equal(got, want) {
 			return nil, internal()
@@ -315,5 +344,9 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 
 // Selection returns immutable admitted selection metadata for an independent caller.
 func (e *Engine) Selection() map[string]any {
-	return map[string]any{"context": Context, "material_sha256": e.materialSHA256, "model_sha256": e.modelSHA256, "model_id": ModelID}
+	selection := map[string]any{"context": e.context, "material_sha256": e.materialSHA256, "model_sha256": e.modelSHA256, "model_id": e.modelID}
+	if e.requestVersion == 4 {
+		selection["request_version"] = 4
+	}
+	return selection
 }

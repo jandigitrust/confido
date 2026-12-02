@@ -1,3 +1,6 @@
+> Historical 0.2 contract/assessment. The active 0.3 role split and retirement
+> notes are in [native snapshot migration](../hosted/veraison/README.md).
+
 # Portable TLS session binding (experimental fixture)
 
 Rust applications import `confido::session_binding::{SessionBinding, TlsContext}`

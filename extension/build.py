@@ -101,16 +101,14 @@ def write_browser_manifest(output, browser, origins):
     version = package["version"]
     manifest = {
         "manifest_version": 3,
-        "name": "Confido Evidence Verifier",
+        "name": "Confido Snapshot Result Verifier",
         # Browser update metadata requires numeric components; display SemVer separately.
         "version": version.split("-", 1)[0],
         "version_name": version,
-        "description": "Local evidence verification against your selected policy.",
+        "description": "Explicit service appraisal and local signed EAR admission.",
         "action": {"default_title": "Verify evidence"},
         "optional_host_permissions": [
             *(origin + "/*" for origin in origins),
-            AMD_KDS_ORIGIN,
-            GITHUB_API_ORIGIN,
         ],
         "content_security_policy": {
             "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
@@ -138,7 +136,6 @@ def write_runtime_manifest(output, identity, caller_hash):
         "style.css",
         "worker.js",
         "ui.js",
-        "sdk/collection.js",
         "sdk/confido.js",
         "config.js",
         "sdk/_native.js",
@@ -149,7 +146,7 @@ def write_runtime_manifest(output, identity, caller_hash):
         for path in asset_paths
     }
     manifest = {
-        "pipeline_revision": 2,
+        "pipeline_revision": 3,
         **identity,
         "caller_source_sha256": caller_hash,
         "assets": assets,

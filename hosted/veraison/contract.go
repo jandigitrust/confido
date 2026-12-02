@@ -33,7 +33,8 @@ type Model struct {
 	MinimumGuestSVN *uint32 `json:"minimum_guest_svn"`
 }
 
-// Request v3 deliberately does not accept legacy policy/material or replay time.
+// Request selects standalone v3 or snapshot v4, without legacy policy/material
+// bytes or a caller-supplied replay clock.
 type Request struct {
 	SchemaVersion  int             `json:"schema_version"`
 	Context        string          `json:"context"`

@@ -1,4 +1,4 @@
-"""Build one distributable browser SDK with offline and live APIs."""
+"""Build the browser EAR-admission SDK with explicit service appraisal."""
 
 import argparse
 import shutil
@@ -14,7 +14,7 @@ from source_fingerprint import fingerprint
 
 
 def build_native(bindgen, output):
-    """Compile the locked portable verifier and generate its internal JS adapter."""
+    """Compile the locked relying-party result verifier and generate its internal JS adapter."""
     manifest = PROJECT_ROOT / "bindings/wasm/Cargo.toml"
     subprocess.run(
         [
@@ -52,9 +52,10 @@ def build_native(bindgen, output):
 
 
 def build_sdk(output, bindgen="wasm-bindgen"):
-    """Package the portable WASM verifier, JS client, and target attribution."""
+    """Package WASM result admission, JS client, and target attribution."""
     identity = (fingerprint(PROJECT_ROOT, "core"), fingerprint(PROJECT_ROOT, "wasm"))
     output.mkdir(parents=True, exist_ok=True)
+    (output / "collection.js").unlink(missing_ok=True)
     prepare(SDK_ROOT / "Cargo.toml", output / "licenses", target="wasm32-unknown-unknown")
     build_native(bindgen, output)
     for source in (SDK_ROOT / "js").glob("*.js"):

@@ -1,4 +1,4 @@
-"""Guard normal evidence-core and verifier graphs from native I/O crates."""
+"""Keep relying-party result admission free of evidence appraisal and native I/O."""
 
 import subprocess
 from pathlib import Path
@@ -32,10 +32,10 @@ for manifest, target in [
         "tokio",
         "hyper",
         "rustls",
-        "web-sys",
-        "js-sys",
-        "az-snp-vtpm",
+                        "az-snp-vtpm",
         "confido-client",
+ "evidence-core",
+ "evidence-protocol",
     }
     # Application-adapter packages belong to consumers, not the portable verifier.
     forbidden.update(name for name in names if name.startswith("ga4gh-"))

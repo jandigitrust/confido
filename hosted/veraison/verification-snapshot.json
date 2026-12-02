@@ -1,0 +1,142 @@
+{
+  "veraison": "9648cd9649df6283ad7eba3fbde11960620d2aac",
+  "sources_sha256": "b1733f168d535a6ff4db824fd975bc3c6aba242cdede92c746817816a3b54e17",
+  "go": "go version go1.26.11 linux/amd64",
+  "passed": [
+    "TestSignatureAndShape/signature",
+    "TestSignatureAndShape/short_report",
+    "TestSignatureAndShape/missing_collateral",
+    "TestSignatureAndShape",
+    "TestNativeMaterialQueries/wrong_anchor",
+    "TestNativeMaterialQueries/wrong_subject",
+    "TestNativeMaterialQueries/wrong_reference",
+    "TestNativeMaterialQueries/missing_reference",
+    "TestNativeMaterialQueries/expired",
+    "TestNativeMaterialQueries/not_yet_valid",
+    "TestNativeMaterialQueries",
+    "TestMaterialAdmissionAndServiceFailure",
+    "TestPolicyEngineFailure",
+    "TestResultAssociationAndSignerFailures/failure",
+    "TestResultAssociationAndSignerFailures/signature",
+    "TestResultAssociationAndSignerFailures/nonce",
+    "TestResultAssociationAndSignerFailures/association",
+    "TestResultAssociationAndSignerFailures/material_hash",
+    "TestResultAssociationAndSignerFailures/child",
+    "TestResultAssociationAndSignerFailures",
+    "TestConcurrentMaterialIsolation",
+    "TestBadSignerAdmissionAndClosedEngine",
+    "TestRegisteredProfileAdmission/bad-ta-no-vendor",
+    "TestRegisteredProfileAdmission/bad-ta-no-model",
+    "TestRegisteredProfileAdmission/bad-refval-no-key",
+    "TestRegisteredProfileAdmission/bad-refval-key",
+    "TestRegisteredProfileAdmission",
+    "TestRealSNP",
+    "TestPolicyAndIsolation",
+    "TestUnsupportedContexts",
+    "TestModelRestrictions/guest_svn",
+    "TestModelRestrictions/vmpl",
+    "TestModelRestrictions/debug",
+    "TestModelRestrictions/migration",
+    "TestModelRestrictions/verified",
+    "TestModelRestrictions/missing_debug",
+    "TestModelRestrictions/missing_migration",
+    "TestModelRestrictions",
+    "TestHTTPContract",
+    "TestHTTPBodyReadDeadline",
+    "TestInstalledLibrary",
+    "TestInstalledService",
+    "TestSnapshotRustAdmission",
+    "TestSnapshotNativeAndRemoteConsumers",
+    "TestAttestedSnapshot/hcl",
+    "TestAttestedSnapshot/report_key",
+    "TestAttestedSnapshot/report_signature",
+    "TestAttestedSnapshot/signature",
+    "TestAttestedSnapshot/certificate",
+    "TestAttestedSnapshot/log",
+    "TestAttestedSnapshot/pcr",
+    "TestAttestedSnapshot/nonce",
+    "TestAttestedSnapshot/material",
+    "TestAttestedSnapshot/model",
+    "TestAttestedSnapshot",
+    "TestSnapshotReferenceAppraisal",
+    "TestSnapshotConcurrent"
+  ],
+  "failed": [],
+  "exit_code": 0,
+  "live_hardware_tested": false,
+  "legacy_equality_required": false,
+  "consumer_sources_sha256": {
+    "core": "c62c4d2c24909889a5bd4319b84da7dd970ea62209f6705b1b9f580f3b3361a8",
+    "client": "dbe088451569059592ebd950885edfdf5b48bdc34ee62880f0df91a25b4aa5b3",
+    "cli": "d984f28df02b304cd227c690804f8947d6f6d572be6bd0691139950d483ba0ee",
+    "python": "441ba7cc734a8db128ec2d258356599d792d922cd8791a8ff5be6de3986fd65f",
+    "wasm": "d36e337b93aecb1ee3837d30923ba2e46ddcf77b2fcfaea4daff5810399cd83e"
+  },
+  "artifacts": [
+    {
+      "name": "confido-hosted",
+      "sha256": "bd0a0ac464d0d3bceb20b902a4064689f689f1274a9b41ae419f8b8d87aae533",
+      "dynamic_dependencies": [
+        "/lib64/ld-linux-x86-64.so.2",
+        "libc.so.6",
+        "linux-vdso.so.1"
+      ],
+      "rust_dynamic_symbols": 0
+    },
+    {
+      "name": "libconfido.so",
+      "sha256": "1041d734d2052f97b4b965677e48bc660da4a9c2ea45d43fcb498941aa634363",
+      "dynamic_dependencies": [
+        "/lib64/ld-linux-x86-64.so.2",
+        "libc.so.6",
+        "linux-vdso.so.1"
+      ],
+      "rust_dynamic_symbols": 0
+    },
+    {
+      "name": "libconfido.h",
+      "sha256": "1b8e87c0a2b0f34ab2d06b47ae10595f78205ae8ad5a9b94ad0673a550d23ac7"
+    }
+  ],
+  "consumer_paths": [
+    "Rust/native C ABI 2",
+    "Rust/mTLS HTTP v4",
+    "Python/native C ABI 2",
+    "Python/mTLS HTTP v4",
+    "compiled WASM/original Go EAR",
+    "JS/real Node mTLS service and mocked fetch failure boundary"
+  ],
+  "live_browser_deployment_tested": false,
+  "rust_advisories": {
+    "source": "https://api.osv.dev/v1/querybatch",
+    "queried_versions": 165,
+    "findings": [],
+    "scan_completed": true
+  },
+  "go_advisories": {
+    "scanner": "govulncheck@v1.10.0",
+    "reachable_findings": 0,
+    "imported_package_findings": 0,
+    "module_only_notice": "GO-2026-5932 (unimported openpgp)"
+  },
+  "environment": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "libc": [
+      "glibc",
+      "2.35"
+    ],
+    "python": "3.15.2",
+    "node": "v24.23.0",
+    "rust": "rustc 1.98.0 (88d9e12ae 2026-08-18)"
+  },
+  "additional_checks": {
+    "packaging_unit_tests": 18,
+    "python_api_tests": 4,
+    "rust_result_unit_tests": 4,
+    "wheel": "0.3.0a1 cp315 manylinux_2_34_x86_64 built and installed, dev profile",
+    "extension": "Chromium MV3 package built; browser deployment not run",
+    "module_integrity": "go mod verify passed",
+    "evidence_wire_source": "900d420b0928c4693e1143aa33a33ab670147e3c protocol/formats identical to inspected local 241ea95199d1bf524f8a1a21d6c069d9901ac13d"
+  }
+}

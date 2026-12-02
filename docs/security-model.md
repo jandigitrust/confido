@@ -1,3 +1,6 @@
+> Historical 0.2 contract/assessment. The active 0.3 role split and retirement
+> notes are in [native snapshot migration](../hosted/veraison/README.md).
+
 # Confido 0.2 security model
 
 Confido appraises evidence from an Azure confidential VM against a policy and

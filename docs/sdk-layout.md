@@ -1,3 +1,6 @@
+> Historical 0.2 contract/assessment. The active 0.3 role split and retirement
+> notes are in [native snapshot migration](../hosted/veraison/README.md).
+
 # One SDK per runtime
 
 Status: accepted for the 0.2 development target.

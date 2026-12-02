@@ -2,17 +2,11 @@
 license = "Apache-2.0"
 repository = "https://github.com/jandigitrust/confido"
 name = "confido"
-version = "0.2.1-alpha.1"
+version = "0.3.0-alpha.1"
 edition = "2021"
-description = "Deterministic local evidence verification"
+description = "Relying-party verification of signed native EAR"
 [dependencies]
-evidence-core = { version = "=0.2.0", git = "https://github.com/teraveri/evidence", rev = "900d420b0928c4693e1143aa33a33ab670147e3c" }
-evidence-protocol = { version = "=0.2.0", git = "https://github.com/teraveri/evidence", rev = "900d420b0928c4693e1143aa33a33ab670147e3c" }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
+serde_json = {version="1",features=["raw_value"]}
 base64 = "0.13"
-hex = "0.4"
 ring = { version = "0.17.14", default-features = false, features = ["alloc"] }
-x509-parser = { version = "=0.16.0", features = ["verify"] }
-[dev-dependencies]
-openssl = { version = "0.10", features = ["vendored"] }

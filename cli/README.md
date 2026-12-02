@@ -1,15 +1,9 @@
-# Confido CLI
+# Confido 0.3: Native current-time snapshot/archive commands and EAR admission
 
-`confido-cli` adapts the [native client](../client/README.md) to process I/O.
-It reads caller-selected policy and archives, prints JSON results, and creates
-private archive files. The client library does not parse CLI arguments or exit
-the process.
+See the [authoritative contract, migration and build procedures](../hosted/veraison/README.md).
 
-Build from the repository root:
-
-```sh
-cargo build --locked --manifest-path cli/Cargo.toml
-```
-
-The [command guide](../README.md#cli) lists commands and arguments.
-[`src/commands.rs`](src/commands.rs) owns command parsing and archive files.
+This package no longer embeds a full Rust evidence appraiser or reconstructs
+result-v2. Old 0.2 APIs, peer sessions, signed binding fixture and legacy archive
+replay are retired. The native backend owns appraisal; the relying party
+authenticates original signed EAR and its own expectation. An admitted result
+is not application authorization or proof of the actual TLS session.

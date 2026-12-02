@@ -1,3 +1,6 @@
+> Historical 0.2 contract/assessment. The active 0.3 role split and retirement
+> notes are in [native snapshot migration](../hosted/veraison/README.md).
+
 # Migrating to Confido 0.2
 
 Confido is in alpha development (`0.2.1-alpha.1`, Python `0.2.1a1`). This guide covers changes

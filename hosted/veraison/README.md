@@ -1,245 +1,219 @@
-# Native Confido on Veraison
+# Native attested snapshot appraisal
 
-Experimental Linux amd64 native appraisal now uses the upstream SNP scheme,
-CoRIM-store, OPA and original signed EAR. The executable and Go C library share
-one engine; neither links Rust or requires a worker or external VTS service.
-Portable Rust/Python/WASM retain their legacy offline contracts without fallback
-from the native path. Veraison Services is pinned, unmodified, to
-`9648cd9649df6283ad7eba3fbde11960620d2aac` (`v0.0.261200`).
+Confido 0.3 assigns evidence appraisal to the Go/Veraison engine and signed EAR
+admission to Rust. Native Rust/CLI and Python can call the C library or an
+explicit HTTPS service. Browser/WASM uses the service; its local component only
+authenticates the returned EAR and checks caller expectations. No error selects
+the retired Rust evidence appraiser.
 
-The only supported context is `snp-platform-challenge/1`: TSM JSON containing an
-original standalone SNP report and certificate table. **All 64 report_data bytes
-must equal an independently selected caller challenge.** Azure HCL uses those
-bytes for another commitment and is unsupported here. No AK, TPM quote, IMA,
-workload identity or workload TLS binding is established. These requested contexts
-are rejected before appraisal, rather than inheriting an affirming SNP result.
+The supported composite context is `attested-snapshot/1`, producer profile
+`azure-hcl-rsa-sha256-enrolled-pcr10/1`. It implements one bounded Azure HCL SNP-v2,
+RSA quote, SHA-256 PCR profile. Synthetic acceptance uses an explicitly enrolled
+test ARK, authentic signed SNP/HCL/AK/quote relationships and real CoRIM/OPA/EAR
+operations. It does not establish current collector/hardware interoperability.
+The [replacement and surviving-module map](snapshot-replacement-map.md) records
+remaining custom code and role ownership.
+The existing [standalone SNP request-v3 engine](standalone-snp.md) remains available
+with configuration schema 1. New relying-party SDKs explicitly select snapshot v4.
 
-The [replacement map](replacement-map.md) identifies exact ownership and removals.
-The [capability manifest](capabilities.json) separates implemented links, gaps,
-operator assumptions and unperformed validation. The [acceptance record](acceptance-reuse.md)
-records executed checks; older acceptance records describe superseded code.
-
-## Call graph and storage
+## Relationships and ownership
 
 ```text
-operator-approved unsigned SNP CoRIM + bounded model parameters + EAR signer
-  -> Engine.New: profile/shape validation -> fresh corim-store SQLite database
-     -> actual CoRIM insertion under native/SEVSNP
-     -> fixed Rego compile/store/activate in independently owned policy store
-request v3 + exact material/model digests + independent nonce
-  -> mandatory policy-selection gate -> in-process VTS.GetAttestation
-     -> scoped fresh SNP handler -> stock anchor selector -> real key query
-     -> stock extraction -> stock reference selector -> real value query
-     -> stock SNP integrity (ARK equality, nonce, go-sev-guest)
-     -> stock SNP reference appraisal -> authenticated fact projection
-     -> PolicyManager -> Agent -> OPA -> native trust-vector updates
-     -> VTS.finalize (status from vector) -> signer with provenance annotations
-  -> verify returned signature/nonce/child/associations -> original signed EAR
+approved unsigned CoRIM + bounded model + separate EAR signing key -> Engine.New
+caller nonce + snapshot request v4 -> VTS (linear in-process lifecycle)
+  stock SNP anchor/claim/reference selectors -> native CoRIM-store queries
+  go-sev-guest SnpAttestation + original-byte SnpReportSignature
+  SHA256(HCL runtime data) + zero reserved report_data tail -> authenticated AK
+  go-tpm-tools quote.Verify(original TPMS_ATTEST, AK, independent transcript)
+  real CoMID snapshot reference query -> authenticated bounded facts
+  PolicyManager -> Agent -> OPA -> native trust vector -> VTS finalize/sign
+original EAR -> Rust Ed25519 JWS verification -> native context/expectation admission
+caller -> local connection/attempt ownership and application authorization
 ```
 
-Each Engine owns immutable admitted material and policy, with fresh store and
-scheme constructors. The upstream built-in registry has shared plugin objects
-and is deliberately not instantiated per request. `registry.go` only adapts the
-private instances to the public manager interface. Calls share read-only engine
-material; they never switch shared active trust or policy. `Close` waits for
-ongoing calls and closes its database. Each invocation creates its own handler
-and VTS context. Pinned VTS Init briefly binds and closes a loopback listener;
-there is no Serve call. A competing bind is an invocation failure.
+`scheme/sevsnp` still performs extraction, native SNP reference appraisal and
+selector work. The standalone integrity hook cannot express HCL report_data,
+so this composite uses its maintained `go-sev-guest` verification dependency,
+without feeding report_data back as a caller challenge. A separate raw signature
+check with the chain-validated VCEK authenticates the original report region;
+protobuf normalization never replaces original signed-byte verification.
 
-The store holds actual CoMID attestation verification keys and reference value
-triples. ARK vendor/model identifies keys; SNP class OID and launch measurement
-instance identify reference values. The stock matcher compares the admitted
-measurements with its documented exceptions; it does not enforce every report
-field. Admission requires at least one anchor and reference, and each reference
-must include launch measurement digests (key 641), avoiding empty reference
-appraisals. Query validity is the current store clock; no historical clock API.
-Missing matching material gives a native negative; a failed database service is
-an invocation failure. No byte sidecars or random invocation triples remain.
+The selected ARK comes from an independently approved native CoMID key triple.
+The evidence ASK must verify through it, including current certificate validity;
+`go-sev-guest` checks VCEK/product and SNP signature with explicitly admitted roots.
+There is no test-only bypass or globally trusted evidence-supplied AK. Each engine
+owns its immutable CoRIM database and policy selection. Stores and scheme wrappers
+use fresh constructors rather than the shared built-in singleton registry.
 
-Operator configuration is the admission boundary: this implementation accepts
-only independently approved **unsigned** SNP-profile CoRIM, never an untrusted
-signed publisher envelope. Scheme/profile validation and insertion do not
-establish publisher authority. No registry retrieval is performed. Caller bytes
-cannot create another engine's trust or supply Rego. Signer authority and the API
-client CA are separate from attester material authority.
+`go-tpm-tools/quote` is pinned to `a70a43c8f2ac7149a6fba93d59071ee9f88fc857`.
+The adapter wraps the original RSA signature in TPMT_SIGNATURE, without editing
+TPMS_ATTEST. The maintained helper checks signature, magic/type, extraData, PCR
+selection and PCR digest. A decode/encode equality guard rejects trailing or
+noncanonical TPM containers. The quote bank must be exactly SHA-256, with
+contiguous PCR indices 0..N-1, N=11..24; RSA is 2048..4096 bits, exponent 65537,
+RSASSA PKCS#1/SHA-256. No RSA verification implementation is copied into Confido.
 
-## Native API and migration
+## Producer and measurement contract
 
-This replaces native invocation-v2/result-v2 and C ABI 1. `/v2/verify` and
-`/v1/configuration/validate` return HTTP 410 `unsupported_version`; old C symbols
-are absent. Existing portable APIs and schemas retain their meaning. A consumer
-requiring their old contract must explicitly select that separate artifact.
-There is no automatic legacy fallback or embedded legacy verdict.
+`SnapshotEvidence` in [snapshot.go](snapshot.go) defines the new container:
+`profile`, base64 `hcl`, AMD `certificates` table, `certificate_der`, original
+`quote_message`, raw `quote_signature`, base64-array `sha256_pcrs`, and `ima`.
+The HCL envelope is 1236..65536 bytes with exactly one declared runtime-data span;
+report/hash discriminants are 2/1. Its SNP region is the original bytes 32..1216,
+report version 2, signer_info=0 (VCEK). Only admitted Milan/Genoa ARKs are supported.
+The unsigned prefix is not an independent identity assertion.
 
-Go applications configure upstream logging explicitly before creating engines,
-then call `New(initializedSigner, admissionJSON)`, `Selection()`,
-`Verify(ctx, requestJSON)` and `Close()`. The supplied signer must remain unchanged
-and support concurrent calls; its lifecycle belongs to the embedding application.
-`QuietUpstreamLogging()` is the supplied
-process initialization option; the pinned fallback logger otherwise emits debug
-appraisal/OPA data. Applications can instead initialize the upstream logger with
-their own safe configuration. Never reconfigure it during concurrent appraisal.
+SNP report_data is `SHA256(exact runtime JSON) || zero[32]`. Runtime data has
+exactly one RSA JWK with kid `HCLAkPub`. Its key becomes trusted for this invocation
+only after platform authentication and the HCL commitment succeed. The independent
+caller nonce is 32 bytes; it is **not** report_data. Expected quote extraData is:
 
-Operator admission JSON (schema 1):
-
-```json
-{"schema_version":1,"corim":"<base64 approved unsigned CoRIM bytes>","model":{"id":"snp-baseline/1","minimum_guest_svn":0}}
+```text
+SHA256(caller_nonce || certificate_DER || SHA256(canonical_IMA_JSON))
 ```
 
-The minimum is a required unsigned 32-bit integer. Model `snp-baseline/1` also
-requires VMPL 0, debug disabled, migration disabled, and authenticated integrity
-state. Its generated, bounded Rego runs through the actual native OPA result
-updater. The effective model digest hashes the exact generated rules, including
-parameters; it is not a digest of arbitrary caller Rego. Unknown request/admission
-fields, trailing JSON and requests over 16 MiB are rejected. There is no early validation endpoint;
-engine creation validates configuration and signing capability.
+The IMA array uses Evidence wire-v1 field order:
+`name`, `PCR`, `template_hash`, `ima_template`, `filedata_alg`, `filedata_hash`,
+`filename_hint`. Canonical JSON is compact, with normal JSON escaping but no HTML
+escaping. The selected subset has 1..4096 entries, printable ASCII strings of at
+most 4096 bytes, PCR 10, `ima-ng`, SHA-256 template/file hashes (64 hex digits).
+Unicode and other templates/banks are unsupported, rather than normalized into
+another signed transcript. The shared Rust data adapter converts the existing
+wire-v1 unsigned container without performing evidence authentication. It rejects
+multi-bank/SHA-1 variants. Current live producer variants require qualification.
 
-An authorized caller obtains `GET /v3/selection` (or C selection/Go Selection),
-checks the returned context, `material_sha256`, `model_id`, and `model_sha256`
-against its independently approved expectations, then submits:
+Measurement appraisal is **enrolled PCR10 plus exact canonical snapshot hash**.
+It authenticates the quoted PCR values and the exact quoted log snapshot, then
+compares both against approved CoMID references. It does not replay IMA, derive
+PCR10 from template payloads, validate boot_aggregate against PCR0..7, or assert
+log completeness. Other quoted PCRs are digest-checked but not reference-appraised.
+Certificate inclusion proves snapshot inclusion, not certificate private-key or
+TLS-session ownership. A fresh TPM quote does not imply a newly generated SNP
+report. These are explicit coverage limits, not hidden successful checks.
 
-```json
-{"schema_version":3,"context":"snp-platform-challenge/1","nonce":"<base64 independent 64-byte challenge>","evidence":{"outblob":"<TSM fields as produced>"},"material_sha256":"<approved exact CoRIM SHA-256>","model_sha256":"<approved effective rules SHA-256>"}
+## Admission, policy and signed result
+
+Configuration schema 2 has the same top-level shape as schema 1, with
+`model.id="snapshot-baseline/1"` and required `minimum_guest_svn`. `corim` is
+base64 of exact operator-approved unsigned CoRIM bytes. Publisher approval is
+external; insecure insertion never authenticates a signed publisher envelope.
+
+The bundle contains genuine SNP key/reference triples and a snapshot reference
+triple. SNP reference selection is unchanged. The snapshot reference environment
+has class OID `1.3.6.1.4.1.57264.1.19.1` and the SNP launch measurement as its byte
+instance. Its measurements include launch digest key 641, SHA-256 PCR10 digest
+key 10 and SHA-256 canonical-log digest key 11 (IANA digest algorithm 1). Both
+snapshot digests must match the same reference triple. This is actual native
+value lookup, not a sidecar identifier. Preparing candidate references does not
+authorize them; approve their source and exact bundle digest independently.
+
+OPA requires established SNP/HCL/quote state, matching snapshot references,
+minimum Guest SVN, VMPL 0, debug disabled and migration disabled. Mandatory
+active-policy digest selection remains immutable and is checked before VTS.
+No caller Rego, per-request trust switching or secondary Rust policy is executed.
+Missing policy/store/signing services fail invocation; completed evidence or
+policy negatives remain native EAR, including None/Warning/Contraindicated.
+
+Request-v4 retains the request-v3 shape but selects schema_version 4,
+`context="attested-snapshot/1"`, 32-byte nonce and SnapshotEvidence. Use
+`GET /v4/selection` and `POST /v4/appraise` on a schema-2 configured engine.
+Independently approve the material/model digests rather than trusting selections
+fetched from a peer. Old result-v2/configuration validation endpoints remain 410.
+Snapshot v4 is never silently served through the standalone v3 route.
+
+The original signed EAR is authoritative. Its `confido-native-v4` annotation
+binds selected context/profile and exact request/evidence/material/model hashes.
+After integrity, `confido_authenticated_v1` adds AK SPKI hash (subject), snapshot
+hash, certificate hash, expectation hash, coverage and policy inputs. Early
+negative EARs can omit authenticated facts; selected profile metadata is not a
+claim that a failed verification succeeded. No legacy verdict carrier exists.
+
+## Relying party and consumer migration
+
+All packages are `0.3.0-alpha.1` (Python `0.3.0a1`). `verifier/` now owns only
+original JWS/result admission and a shared data-only wire/request adapter. Its
+previous crypto, reference, PCR, staged pipeline and result-v2 assembly are gone.
+The former signed session-binding fixture API and peer-checked client/session API
+are retired in this version; no current production TLS-bound profile is claimed.
+The old implementation remains in Git history at `4d04536d4e9961f18c6f3e140c70eef4b9649e3f`.
+No legacy folder or fallback engine is linked into active consumers.
+
+`Expectation::for_request` takes the immutable request bytes, an independently
+retained nonce and approved material/model hashes, plus caller-owned time bounds.
+It preserves the exact inner evidence JSON bytes. `admit_result` verifies the
+original Ed25519 JWS before parsing claims, pins the Go EAR URI and native-v4
+profile, checks one designated child, nonce, exact associations, issued-at and
+local observation time. It preserves all native claims and token bytes, including
+valid negative/no-conclusion outcomes. Invalid signatures, unrelated tokens and
+expired local expectations are errors, not negative evidence results.
+
+This uses `ring` and a bounded native-contract JSON projection, rather than
+assuming an unqualified Rust EAR generation accepts Go custom annotations.
+Actual Go-produced tokens are checked through Rust, Python and compiled WASM.
+An admitted EAR grants no traffic authorization or actual connection ownership;
+applications still own attempt cancellation, connection identity and use policy.
+
+Rust `confido-client` exposes `collect_snapshot` with caller-owned reqwest TLS and
+deadline settings, `NativeEngine` (C ABI 2), and `appraise_remote`. Python exposes
+`NativeEngine`, `appraise_remote` (caller-owned httpx client), `admit_result`,
+`snapshot_request_from_wire`, and `prepare_expectation`. Browser SDK exposes the
+same data/result helpers and explicit `appraise_remote`, with an injected or
+browser fetch and caller signal. It has no offline evidence appraiser. The
+extension displays authenticated EAR and requires a locally configured service
+origin. Same-origin delivery or a qualified CORS/mTLS proxy configuration is an
+operator concern; live browser deployment is not accepted here.
+
+CLI commands (files contain raw bytes; CA/identity are PEM, verifier key is raw
+32-byte Ed25519; private signing JWK belongs only in native engine configuration):
+
+```text
+confido-cli collect ENDPOINT NONCE TABLE MATERIAL MODEL CA IDENTITY
+confido-cli prepare REQUEST NONCE MATERIAL MODEL FROM TO
+confido-cli admit TOKEN KEY EXPECTATION
+confido-cli appraise-native LIB CONFIG REQUEST KEY EXPECTATION
+confido-cli appraise-remote ENDPOINT REQUEST KEY EXPECTATION CA IDENTITY
 ```
 
-`evidence` above is illustrative: supply the original complete upstream TSM JSON
-object (exactly one 1184-byte SNP report), not the placeholder or a legacy Confido
-snapshot. The engine preserves
-its original JSON bytes and report bytes when delegating. Hash selection is an
-expectation check; fetching a digest from the service does not authorize it.
+`CONFIG` is C ABI 2 JSON `{ "key": <private JWK>, "admission": <schema-2 object> }`.
+It is not part of an evidence archive. Native file appraisal uses the current
+verifier clock; it does not offer historical-time replay or prove live collection.
+Legacy archive-v2/verify commands are explicitly retired. Keep saved evidence
+private. The C library's Go runtime remains loaded for process lifetime; clients
+own engine lifetime/concurrency budgets. No worker or external VTS daemon is needed.
 
-`POST /v3/appraise` with `application/json` returns `application/ear+jwt` and
-HTTP 200 for completed appraisals, including negatives. The EAR is authoritative:
-verify it with an independently pinned signer key, check nonce, requested context
-and signed `confido-native-v3` provenance in the SEVSNP child's annotated evidence,
-and interpret native status/vector. The annotation contains only context and
-SHA-256 of exact request, evidence JSON, admitted CoRIM and effective Rego. It
-contains no second verdict. Its model digest identifies the mandatory selection;
-handled early evidence failures can finish before OPA executes. EAR None,
-Warning and Contraindicated retain native meanings; absence of a completed EAR
-is a caller-local undefined appraisal, never an EAR tier. API mTLS does not bind
-the TEE to a workload TLS session.
+Go embedders must explicitly initialize safe upstream logging (for example
+`QuietUpstreamLogging()`) before concurrent engines. The CLI and C ABI initializer
+do this; upstream fallback debug logging can otherwise include appraisal data.
 
-Failures return JSON `{"kind":"..."}`: 400 invalid input/policy/context, 413 size,
-422 unsupported version/profile, 500 internal service/policy/signing failure,
-503 capacity, 504 deadline. Unauthorized TLS clients are rejected. The executable
-requires TLS 1.3 client certificates. Responses use `Cache-Control: no-store`.
-Cancellation/deadlines reject late results but cannot preempt an executing
-cryptographic primitive or SQL call. Embedders own concurrency/CPU budgets.
+## Verification and remaining limits
 
-The generated `libconfido.h` defines C ABI 2:
-
-- `confido_abi_version()` returns 2; call `confido_v2_runtime_init()` once before
-  engines to configure safe upstream logging (zero success).
-- `confido_v2_engine_new(input, length)` takes JSON containing `key` (Ed25519 private
-  JWK object) and `admission` (schema-1 object). It returns a nonzero handle or zero.
-- `confido_v2_engine_selection(handle, &out, &length)` returns JSON metadata.
-- `confido_v2_engine_verify(handle, input, length, &out, &length)` takes request-v3.
-  Return 0 means original signed EAR; 1 means JSON failure; 6 means outer input
-  size limit; 7 means invalid argument/handle or unrecoverable invocation setup.
-- `confido_v2_buffer_free(out)` frees each output once, including failure JSON;
-  null is accepted. Inputs remain caller-owned until return; output slots must
-  be writable. Calls initialize outputs to null/zero before validation.
-- `confido_v2_engine_close(handle)` removes the handle and drains active calls;
-  repeated close is harmless. A call racing close either completes or gets 7.
-
-The C API is synchronous, allows concurrent calls, and has no cancellation.
-Valid foreign memory spans are the host's responsibility. Its Go runtime remains
-loaded for process lifetime; unloading a Go shared library is unsupported.
-
-## Guarantees and gaps
-
-The stock scheme performs SNP signature, AMD-root chain/product and admitted
-ARK equality checks, using the current verifier clock. It disables certificate
-fetching and revocation. Source inspection finds **no independent ChipID/HWID or
-ReportedTCB/VCEK-extension correspondence check** in this path. Report policy,
-current TCB, platform information, report IDs, ChipID and committed versions are
-not all covered by the native reference matcher. The small authenticated-facts
-adapter adds only Guest SVN, VMPL, debug and migration restrictions, after stock
-integrity succeeds. No claim of full device identity, non-revocation or complete
-platform policy is made. Caller challenge tracking and replay rejection remain
-caller responsibilities. A positive result is scoped to these limited SNP
-checks; it is not full HCL/vTPM/IMA or confidential TLS assurance.
-
-`tpm-enacttrust` at this pin verifies its ECDSA/SHA-256 token profile. The actual
-HCL producer uses an RSA quote, different envelope and PCR representation; merely
-registering that scheme would not authenticate the producer or compose SNP/AK
-trust. No such relabelling or synthetic compatibility claim is implemented.
-No generic HCL composition or IMA implementation was found in the chosen stock
-path; both remain explicit unsupported links.
-
-## Build and verification
-
-Requirements: Linux amd64/glibc, Go 1.26.11, Python 3 and a C compiler for the
-shared library/race detector. Rust is unnecessary for this native composition.
-From the repository root with Go on PATH:
+Use Linux amd64/glibc, Go 1.26.11, Rust 1.98.0, C compiler, CPython 3.15.2 with
+httpx 0.28.1, Node >=18, wasm32-unknown-unknown and wasm-bindgen CLI 0.2.100:
 
 ```sh
 python3 hosted/veraison/build.py
-python3 hosted/veraison/check.py --report .artifacts/veraison-native.json
+python3.15 scripts/check_snapshot.py --python python3.15 --report .artifacts/snapshot.json
+python3.15 -m unittest discover -s tests -v
+python3.15 extension/build.py
 ```
 
-Artifacts are `hosted/veraison/.artifacts/native/confido-hosted`, `libconfido.so`
-and `libconfido.h`. `prepare.py` verifies a clean exact upstream checkout. The
-local Go replacement is necessary because upstream performance filenames contain
-`?` and cannot be packed in Go module ZIPs. No dependency patches are applied.
+The cross-runtime runner builds outside-checkout consumers, runs native tests
+with `-race`, exercises direct C and real mTLS service calls from Rust/Python and
+Node with the actual compiled WASM result verifier, and retains metadata only.
+The Node transport does not qualify live browser client-certificate/CORS behavior.
+`check.py` alone remains the Go suite; cross-runtime tests explicitly skip unless
+the runner supplies all required consumer artifacts. No cryptographic proof is
+inferred from imports, registration or parity with the old 35-case oracle.
 
-`check.py` runs the race detector, genuine recorded upstream SNP/CoRIM fixtures,
-negative integrity/material cases, actual Rego evaluation and signer/association
-failure cases. Policy restriction unit inputs are synthetic established-fact
-projections, not new signed platform reports. Installed executable and ctypes
-library tests run outside the checkout with no executables on PATH, concurrently
-where relevant, and verify resulting signatures. Reports contain test names and
-hashes, not raw evidence or keys. The old oracle harness is retained under
-`testdata/oracle` only as historical diagnostic source; it is not built, linked
-or required for acceptance. No 35-case equality claim is made.
-
-Example service invocation with operator-owned files:
-
-```sh
-./confido-hosted -listen 127.0.0.1:8443 \
-  -tls-cert /run/confido/server.crt -tls-key /run/confido/server.key \
-  -client-ca /run/confido/client-ca.crt -ear-key /run/confido/ear.jwk \
-  -config /run/confido/admission.json -max-concurrent 4 -timeout 30s
-```
-
-## Decision record
-
-Accepted for the experimental scoped native path, superseding the Rust stages
-and legacy signed-carrier architecture at `e09e4947c931ee77d626de3a897bf0df097e7670`.
-Complete upstream scheme reuse takes priority over reproducing legacy algorithms
-or skipped-check ordering. A standalone SNP challenge profile fits the full
-stock contract; HCL adaptation would require additional authenticated transcript
-composition, so it is deferred explicitly. CoRIM triples, per-engine store
-ownership, fixed native OPA policy and native EAR replace opaque sidecars,
-request-time global switching and legacy reconstruction. The remaining custom
-code is admission/selection, authenticated fact projection, scoped routing,
-provenance verification, safe process logging and API/lifecycle adapters.
-
-Acceptance scenarios require bad signature/nonce/anchor/reference inputs never
-to affirm, missing material/policy services or signing failures never to return
-completed appraisals, concurrent differing models/material to remain isolated,
-and both installed artifacts to execute without Rust or a VTS daemon. The
-tradeoffs are narrower producer compatibility, current-clock-only verification,
-upstream correspondence/revocation gaps, transient loopback allocation and no
-hard CPU preemption. Future profiles must add explicit authenticated links and
-versioned capabilities rather than reinterpret an existing positive result.
-
-## Semantic changes from the legacy native contract
-
-The old 35-case oracle is not executed for this scoped API. The following are
-contract classifications, not claims that legacy cases were rerun:
-
-| Change | Classification | Consumer consequence |
-| --- | --- | --- |
-| HCL/RSA/IMA invocation replaced by standalone SNP challenge | Intentional profile change | Submit the actual supported producer profile or receive unsupported context; no claim of equivalent complete context. |
-| Original nonce must occupy all report_data bytes | Conceptual challenge check under a different transcript | Independent 64-byte expectation; HCL metadata cannot stand in for a caller challenge. |
-| Legacy correspondence predicates removed | Documented upstream gap | No complete HWID/TCB device identity assurance. |
-| Actual CoRIM triples and bounded model replace opaque material/legacy policy | Intentional contract change and stricter admission | Operator approves native material; malformed legacy bytes are not transported into a new successful selection. |
-| Mandatory policy gate added around stock missing-policy behavior | Stricter rejection | Missing selection fails invocation even though stock PolicyManager would allow it. |
-| Native finalized signed EAR replaces private result carrier | Intentional result contract change | Verify native signature, vector, nonce and scoped associations; result-v2 parsing is incompatible. |
-| Current clock replaces caller replay time | Intentional profile change | Historical appraisal is unsupported. |
-| Portable offline verifier preserved | Isolated legacy behavior | No shared-code migration or automatic fallback; no portable requalification claim. |
+See [capabilities](capabilities.json) and the
+[snapshot acceptance record](acceptance-snapshot-2026-12-02.md). Remaining
+upstream gaps include HWID/TCB-to-VCEK correspondence, disabled revocation and
+fetching, no EK/AK creation/residency proof and no historical clock. Operator
+baseline admission must authorize the platform/HCL metadata creator; a signed
+metadata commitment alone does not prove AK hardware residence. Live hardware,
+current production collectors, browser deployment, full trust-model inheritance,
+TLS exporter/session ownership, workload routing, application/model/GPU coverage
+and application authorization remain separately scoped.
 
 ## Importing the Go engine from another module
 

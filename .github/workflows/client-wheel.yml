@@ -48,7 +48,7 @@ jobs:
           python -m unittest discover -s bindings/python/tests -v
           python -m unittest discover -s verifier/tests -v
           python -m unittest discover -s tests -v
-          python -c 'from confido_client.httpx_transport import ScopedTransport; print(ScopedTransport.__name__)'
+          python -c 'from confido_client import NativeEngine, admit_result; print(NativeEngine.__name__)'
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

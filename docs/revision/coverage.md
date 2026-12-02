@@ -1,3 +1,6 @@
+> Historical 0.2 contract/assessment. The active 0.3 role split and retirement
+> notes are in [native snapshot migration](../../hosted/veraison/README.md).
+
 # Claim → code → test matrix
 
 The [post-split local run](acceptance-post-split-genoa-20261124.md) rechecked

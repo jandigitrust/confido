@@ -1,22 +1,11 @@
-# Repository build checks
+# Packaging checks
 
-These Python tests exercise build and packaging helpers without TPM hardware:
+Run `python3.15 -m unittest discover -s tests -v` from the repository root.
+These tests cover attribution, source identities, explicit browser service
+permissions, version metadata, wheel installation and release gating.
 
-- `test_release_gate.py` checks the publication gate against real Git history;
-  prereleases, PR, tag, manual and non-main events cannot select an upload.
-- `test_extension_version.py` checks browser-compatible version metadata and
-  the displayed SemVer prerelease.
-- `test_wheel_install.py` checks that installation selects the manifest version
-  through pip after a version change, without compiling native code.
-- `test_source_fingerprint.py` checks that the locked Evidence revision affects
-  build identity and an unrelated sibling checkout does not.
-- `test_browser_live_checks.py` checks caller-selected cases, bounded inputs,
-  explicit pregrants, scoped DNS mappings, verdicts, and context cleanup without
-  live services.
-- `test_attribution.py` checks Git revision consistency, inherited workspace
-  notices, and downstream packaging without recursive attribution archives.
-
-Run `python3 -m unittest discover -s tests -v` from the repository root.
-Installed-wheel API tests live in `verifier/tests` and `bindings/python/tests`; hardware/browser integration
-checks live in `scripts`; deployment cases belong to the cooperating application. Collector launcher
-tests live in [Attestor](https://github.com/jandigitrust/attestor).
+Evidence cryptography/policy and cross-runtime EAR admission are exercised by
+`scripts/check_snapshot.py`. The former browser-local full-verifier parity
+harness and its deployment-specific collection tests are retired in 0.3;
+compiled WASM result admission and service boundaries have replacement checks.
+Historical live browser records do not qualify the new service-backed contract.

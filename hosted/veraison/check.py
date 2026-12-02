@@ -36,6 +36,11 @@ def main():
             name = event["Test"]
             (passed if event["Action"] == "pass" else failed).append(name)
             print(f'{event["Action"]}: {name}')
+        # Only emit fixed, data-free boundary categories for cross-runtime diagnosis.
+        if event.get("Action") == "output":
+            for category in ("Rust producer collection failed", "Rust independent expectation failed", "Rust backend consumer failed", "Python native/remote consumer failed", "compiled WASM browser SDK admission failed"):
+                if category in event.get("Output", ""):
+                    print("diagnostic: " + category)
         # Do not forward arbitrary upstream diagnostics or test payloads.
     status = process.wait()
     if tested_sources != source_digest():

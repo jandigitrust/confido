@@ -1,99 +1,63 @@
-//! Browser representation checks and safe JavaScript mappings of core errors.
+//! Browser-side EAR admission only; platform appraisal requires an explicit service.
 use wasm_bindgen::prelude::*;
-
 #[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(js_name = Error)]
-    type VerifierError;
-    #[wasm_bindgen(constructor, js_class = Error)]
-    fn new(message: &str) -> VerifierError;
-    #[wasm_bindgen(method, setter, js_name = kind)]
-    fn set_kind(this: &VerifierError, kind: &str);
-}
-
-fn error(failure: confido::VerificationError) -> JsValue {
-    let error = VerifierError::new(&failure.to_string());
-    error.set_kind(failure.kind().as_str());
-    error.into()
-}
-
-fn internal(failure: impl ToString) -> JsValue {
-    error(
-        confido::VerificationError::new(confido::VerificationErrorKind::Internal)
-            .with_private_details(failure.to_string()),
-    )
-}
-#[wasm_bindgen]
-pub fn verify(
-    report: &[u8],
-    amd_chain: &[u8],
-    vcek: &[u8],
-    reference: &[u8],
-    policy: &[u8],
-    expected_nonce: &[u8],
-    evaluation_time: f64,
+pub fn admit_result(
+    token: &[u8],
+    verifier_key: &[u8],
+    expectation_json: &str,
+    observed_at: f64,
 ) -> Result<String, JsValue> {
-    if !evaluation_time.is_finite()
-        || evaluation_time.fract() != 0.0
-        || evaluation_time.abs() > 9007199254740991.0
+    if !observed_at.is_finite()
+        || observed_at.fract() != 0.0
+        || observed_at.abs() > 9007199254740991.0
     {
-        return Err(error(confido::VerificationError::new(
-            confido::VerificationErrorKind::InvalidContext,
-        )));
+        return Err(JsValue::from_str("invalid local observation time"));
     }
-    let context =
-        confido::VerificationContext::new(expected_nonce, evaluation_time as i64).map_err(error)?;
-    let r = confido::verify(
-        confido::VerificationInput {
-            report_json: report,
-            amd_chain_pem: amd_chain,
-            vcek_der: vcek,
-            reference_json: reference,
-        },
-        policy,
-        &context,
-    )
-    .map_err(error)?;
-    serde_json::to_string(&r).map_err(internal)
+    let expected = serde_json::from_str(expectation_json)
+        .map_err(|_| JsValue::from_str("invalid local expectation"))?;
+    let admitted = confido::admit_result(token, verifier_key, &expected, observed_at as i64)
+        .map_err(|e| JsValue::from_str(&e.to_string()))?;
+    serde_json::to_string(&admitted).map_err(|_| JsValue::from_str("result encoding failed"))
 }
-#[wasm_bindgen]
-pub fn inspect_requirements(report: &[u8]) -> Result<String, JsValue> {
-    serde_json::to_string(&confido::inspect_requirements(report).map_err(error)?).map_err(internal)
-}
-
-#[wasm_bindgen]
-/// Appraise a caller-controlled envelope whose policy and context are approved locally.
-/// Peer evidence must use `verify` with independent local policy and context.
-pub fn verify_request_json(request: &[u8]) -> Result<String, JsValue> {
-    let result = confido::verify_request_json(request).map_err(error)?;
-    serde_json::to_string(&result).map_err(internal)
-}
-
-/// Let the public JS adapter reject oversized requests before wasm-bindgen copies
-/// their bytes into WASM memory. The portable verifier owns the actual budget.
-#[wasm_bindgen]
-pub fn max_request_json_bytes() -> usize {
-    confido::MAX_BUNDLE
-}
-
-#[wasm_bindgen]
-pub fn supported_profiles() -> Result<String, JsValue> {
-    serde_json::to_string(&confido::supported_profiles()).map_err(internal)
-}
-
 #[wasm_bindgen]
 pub fn build_info() -> String {
-    serde_json::json!({
-        "core": confido::build_info(),
-        "wrapper": {
-            "version": env!("CARGO_PKG_VERSION"),
-            "source_sha256": env!("CONFIDO_SOURCE_SHA256"),
-            "target": env!("CONFIDO_TARGET"),
-            "rustc": env!("CONFIDO_RUSTC"),
-            "flags": env!("CONFIDO_BUILD_FLAGS"),
-            "features": env!("CONFIDO_BUILD_FEATURES"),
-            "build_profile": env!("CONFIDO_BUILD_PROFILE"),
-        },
-    })
-    .to_string()
+    serde_json::json!({"core":confido::build_info(),"wrapper":{"version":env!("CARGO_PKG_VERSION"),"source_sha256":env!("CONFIDO_SOURCE_SHA256")}}).to_string()
+}
+
+#[wasm_bindgen]
+pub fn snapshot_request_from_wire(
+    response: &[u8],
+    certificate_table: &[u8],
+    nonce: &[u8],
+    material: &str,
+    model: &str,
+) -> Result<Vec<u8>, JsValue> {
+    confido::snapshot_request_from_wire(response, certificate_table, nonce, material, model)
+        .map_err(|e| JsValue::from_str(&e.to_string()))
+}
+
+#[wasm_bindgen]
+pub fn prepare_expectation(
+    request: &[u8],
+    nonce: &[u8],
+    material: &str,
+    model: &str,
+    not_before: f64,
+    not_after: f64,
+) -> Result<String, JsValue> {
+    for t in [not_before, not_after] {
+        if !t.is_finite() || t.fract() != 0.0 || t.abs() > 9007199254740991.0 {
+            return Err(JsValue::from_str("invalid local time bounds"));
+        }
+    }
+    let e = confido::Expectation::for_request(
+        request,
+        nonce,
+        material,
+        model,
+        not_before as i64,
+        not_after as i64,
+    )
+    .map_err(|e| JsValue::from_str(&e.to_string()))?;
+    serde_json::to_string(&e).map_err(|_| JsValue::from_str("expectation encoding failed"))
 }

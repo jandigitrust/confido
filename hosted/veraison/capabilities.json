@@ -109,11 +109,105 @@
     "Correct current verifier clock and independently approved operator material/model/signing key.",
     "Caller supplies an independent unpredictable 64-byte nonce and applies its own freshness/replay policy.",
     "Linux amd64/glibc; temporary loopback bind allowed by VTS Init; no socket is served.",
-    "Embedding application configures upstream logging before concurrent engines. C ABI requires runtime_init; CLI initializes explicitly."
+    "Embedding application configures upstream logging before concurrent engines. C ABI requires runtime_init; CLI initializes explicitly.",
+    "Snapshot configuration schema2 authorizes the HCL platform baseline and ARK independently; test ARKs must never be enrolled as production roots.",
+    "Snapshot caller supplies and retains an independent 32-byte nonce and a local attempt/clock window. No quote freshness for an underlying SNP report is inferred.",
+    "Browser service deployment requires operator-qualified same-origin or CORS/client-certificate integration; browser cannot supply a TLS exporter."
   ],
   "unperformed_validation": [
     "No live hardware collection or real HCL/RSA producer interoperability.",
     "No production deployment, registry/publisher integration, revocation service, cross-platform qualification or formal proof.",
-    "No old 35-case byte-equality acceptance; legacy invocation and native scoped EAR have intentionally different contracts."
+    "No old 35-case byte-equality acceptance; legacy invocation and native scoped EAR have intentionally different contracts.",
+    "No live qualification of current collector variants; snapshot fixtures are cryptographically coherent synthetic material under an explicit test trust domain.",
+    "No IMA replay, AK creation/residence proof, historical-time replay or deployed browser mTLS/CORS qualification."
+  ],
+  "sdk_version": "0.3.0-alpha.1",
+  "contexts": [
+    {
+      "context": "snp-platform-challenge/1",
+      "request_version": 3,
+      "configuration_version": 1,
+      "status": "implemented"
+    },
+    {
+      "context": "attested-snapshot/1",
+      "profile": "azure-hcl-rsa-sha256-enrolled-pcr10/1",
+      "request_version": 4,
+      "configuration_version": 2,
+      "status": "implemented",
+      "measurement_method": "enrolled PCR10 plus exact canonical IMA snapshot; no replay"
+    }
+  ],
+  "snapshot_links": [
+    {
+      "id": "platform_authentication",
+      "status": "implemented",
+      "owner": "go-sev-guest SnpAttestation + SnpReportSignature",
+      "consequence": "Admitted CoMID ARK, ASK chain/current validity, VCEK/product and original report signature; SNP v2 VCEK Milan/Genoa only.",
+      "context": "attested-snapshot/1"
+    },
+    {
+      "id": "hcl_report_to_ak",
+      "status": "implemented",
+      "owner": "bounded Go HCL format join",
+      "consequence": "Original report_data authenticates exact runtime JSON SHA256 plus zero reserved tail; exactly one HCLAkPub RSA 2048..4096/e65537. AK is invocation-scoped, not an independent root.",
+      "context": "attested-snapshot/1"
+    },
+    {
+      "id": "metadata_creator_and_ak_residence",
+      "status": "assumed",
+      "owner": "operator platform/launch enrollment",
+      "consequence": "Platform baseline must authorize the HCL metadata creator. No EK, CertifyCreation or independent TPM residency proof.",
+      "context": "attested-snapshot/1"
+    },
+    {
+      "id": "quote_authentication",
+      "status": "implemented",
+      "owner": "go-tpm-tools/quote.Verify at a70a43c8f2ac7149a6fba93d59071ee9f88fc857",
+      "consequence": "Original TPMS_ATTEST and RSASSA/SHA256 signature, extraData, SHA256 PCR selection/digest; canonical encoding, indices 0..N-1 for 11<=N<=24.",
+      "context": "attested-snapshot/1"
+    },
+    {
+      "id": "caller_snapshot_binding",
+      "status": "implemented",
+      "owner": "Evidence wire-v1 transcript adapter",
+      "consequence": "Independent caller nonce32 || exact certificate DER || SHA256(canonical IMA JSON), hashed by SHA256 as quote extraData. No signed challenge is copied as expectation.",
+      "context": "attested-snapshot/1"
+    },
+    {
+      "id": "bounded_measurement_appraisal",
+      "status": "implemented",
+      "owner": "native CoRIM-store + snapshot facts + OPA",
+      "consequence": "Real private class OID/launch instance query; both enrolled PCR10 and canonical log SHA256 match one approved value triple. No reference sidecars.",
+      "context": "attested-snapshot/1"
+    },
+    {
+      "id": "ima_replay_and_boot_aggregate",
+      "status": "unsupported",
+      "owner": null,
+      "consequence": "Printable ASCII ima-ng/SHA256/PCR10 entry subset and exact snapshot enrollment only. No event rehash, replay, causal log-to-PCR proof, completeness or PCR0..7 baseline appraisal.",
+      "context": "attested-snapshot/1"
+    },
+    {
+      "id": "snapshot_policy",
+      "status": "implemented",
+      "owner": "PolicyManager/Agent/OPA",
+      "consequence": "Mandatory immutable model selection; authenticated SNP/HCL/quote state, matched enrolled state, minimum Guest SVN, VMPL0, no debug/migration.",
+      "context": "attested-snapshot/1"
+    },
+    {
+      "id": "native_result_and_admission",
+      "status": "implemented",
+      "owner": "VTS finalizer/Go signer -> Rust relying party",
+      "consequence": "Original native EAR, selected context/profile + exact request/evidence/material/model digests, authenticated subject/snapshot/certificate/expectation facts. Rust verifies original Ed25519 JWS, supported generation, native child, nonce, bindings, iat and local observation window. No second evidence verdict.",
+      "context": "attested-snapshot/1"
+    },
+    {
+      "id": "certificate_to_live_tls",
+      "status": "unsupported",
+      "owner": "future application/transport integration",
+      "consequence": "A quoted certificate is included snapshot data; it proves neither private-key ownership nor a particular TLS connection, route or traffic authorization.",
+      "context": "attested-snapshot/1"
+    }
   ]
 }

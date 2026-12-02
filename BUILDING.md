@@ -1,97 +1,42 @@
-# Building Confido
+# Building Confido 0.3
 
-Confido is in alpha development for staging. Rust packages use SemVer
-`0.2.1-alpha.1`; the Python distribution uses the equivalent PEP 440 spelling
-`0.2.1a1`. Keep these formats distinct from evidence wire and schema versions.
+The authoritative native/backend and consumer procedures are in
+[hosted/veraison/README.md](hosted/veraison/README.md#verification-and-remaining-limits).
+Linux amd64/glibc is the qualified native composition platform. Native appraisal
+requires Go 1.26.11 and C tooling, without a Rust worker or external VTS daemon.
+Rust 1.98.0 now builds result admission/transport, not a second evidence engine.
 
-Run commands from the repository root. Use the Rust toolchain in
-`rust-toolchain.toml`. Cargo fetches the Evidence crates at the revision pinned
-in each manifest and lockfile; no sibling Evidence checkout is needed.
+From the repository root:
 
 ```sh
 cargo test --locked --manifest-path verifier/Cargo.toml
 cargo test --locked --manifest-path client/Cargo.toml
 cargo build --locked --manifest-path cli/Cargo.toml
+python3 hosted/veraison/build.py
 ```
 
-The portable verifier has no network runtime. The native client and Python SDK
-include rustls and certificate inspection; native test fixtures compile vendored
-OpenSSL. The CLI is a separate consumer of the client library.
-
-The optional [Veraison native backend](hosted/veraison/README.md#build-and-verification)
-has a separate Go module and pinned upstream preparation; it does not link Rust.
-Its SNP/EAR service and C library checks are independent of local SDK verification.
-
-## Python SDK
-
-One wheel, `confido-client`, provides offline verification and live APIs through
-`import confido_client`. CPython 3.15 is required; CI pins 3.15.2 in
-`.python-version`. Create a fresh environment when migrating from older Python.
-Native Rust and browser callers do not require Python at runtime.
+For full snapshot/consumer acceptance, install CPython 3.15.2, httpx 0.28.1,
+Node >=18, wasm32-unknown-unknown and wasm-bindgen CLI 0.2.100, then run:
 
 ```sh
-python3.15 -m venv .venv
-. .venv/bin/activate
-python -m pip install 'maturin==1.15.0' jsonschema 'httpx==0.28.1'
-make -C bindings/python install PYTHON=python
-python -m unittest discover -s verifier/tests -v
-python -m unittest discover -s bindings/python/tests -v
-python -m unittest discover -s tests -v
+python3.15 scripts/check_snapshot.py --python python3.15 --report .artifacts/snapshot.json
+python3.15 -m unittest discover -s tests -v
+python3.15 extension/build.py
 ```
 
-Use the Makefile so that project and dependency attribution are included.
-`PROFILE=dev` selects a development wheel; the default is `PROFILE=release`.
-`make install` reads the SDK version from `pyproject.toml` and lets pip select a
-compatible wheel from `dist/`. Each wheel build first removes previous wheel
-files from `dist/`, so installation cannot select a stale build of the same version.
-The helper uses the locked build-target dependency graph, defaulting to
-`CARGO_BUILD_TARGET` or the Rust host. Its `--target` option supports explicit
-cross-target attribution. The optional synchronous HTTP adapter is included in
-the wheel; install `httpx` alongside CI artifacts as shown above. The
-`confido-client[httpx]` extra declares this dependency for published packages.
+The runner installs the Python module and WASM SDK into a temporary directory,
+uses independent native host processes, and exercises real Go-produced EAR.
+It does not publish or deploy anything. Browser runtime/CORS/client-certificate
+qualification on a deployed service is separate from compiled-WASM/Node checks.
 
-The [Python SDK workflow](.github/workflows/client-wheel.yml) builds and tests
-Linux x86_64 and macOS arm64/x86_64 wheels for PRs targeting `main` and pushes to
-`main`. Successful main builds upload `client-wheel-*` artifacts for existing
-consumers. These artifact names and the distribution/import names are retained.
-The standalone `confido-verifier` wheel and its publication workflow are removed.
-
-Alpha, beta and release-candidate builds remain CI artifacts for staging.
-PyPI publication requires a final version change on a push to `main`. Set the
-equivalent versions in `bindings/python/pyproject.toml` and
-`bindings/python/Cargo.toml`. Update the lockfile in the same release PR.
-All matrix jobs must succeed. The publish job
-requires the `pypi` environment and `PYPI_API_TOKEN` secret. PRs, tags and manual
-runs cannot publish; a manual main run can check token connectivity without
-uploading a file. Unchanged versions produce CI artifacts only. Moving the SDK
-from `bindings/client-python/` preserves its previous version history in the
-release gate and does not itself trigger publication.
-
-## Browser SDK
-
-Install clang, the Rust `wasm32-unknown-unknown` target and `wasm-bindgen-cli`
-0.2.100. Build the WASM verifier and JavaScript client as one directory:
+To build an installable Python wheel, install maturin 1.15.0 and use:
 
 ```sh
-rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.100 --locked
-python3 bindings/wasm/build_sdk.py
+make -C bindings/python install PYTHON=python3.15
 ```
 
-Serve `bindings/wasm/dist/` as static assets and import `confido.js` from that
-directory. The SDK build includes target-specific attribution. The
-[extension build](extension/README.md#build) packages this same SDK and adds its
-UI, permissions and runtime manifest. Browser acceptance is documented in the
-[extension guide](extension/README.md#tests).
-
-## Verification ownership
-
-Rust tests that need private functions live in the owning module: short tests
-stay inline, while larger suites use a `tests.rs` child module.
-Installed-wheel offline tests and fixtures live in `verifier/tests`;
-live API, transport and console tests live in `bindings/python/tests`.
-Build helper tests live in `tests`. Browser and replay
-checks are explicit commands in `scripts`. Evidence parser and quote tests live in
-[Evidence core](https://github.com/teraveri/evidence/blob/900d420b0928c4693e1143aa33a33ab670147e3c/core/src/formats/tests.rs).
-Collector tests live in
-[Attestor](https://github.com/jandigitrust/attestor).
+The Makefile generates resolved dependency attribution and installs the current
+manifest version through pip. Package SemVer is `0.3.0-alpha.1`, Python PEP 440 is
+`0.3.0a1`, native request generation is 4 and C ABI remains 2. No portable evidence
+appraisal is embedded in the wheel or browser SDK. Old invocation/archive-v2 and
+session fixture acceptance procedures describe retired releases.

@@ -1,30 +1,16 @@
-"""Installed-wheel checks for the Python client boundary."""
-
-import tomllib
+"""v0.3 public role and failure contracts. Real Go EAR coverage lives in Go interop."""
 import unittest
-from importlib.metadata import version
-from pathlib import Path
+import confido_client as sdk
 
-import confido_client
+class ResultAPI(unittest.TestCase):
+    def test_invalid_token_is_not_a_negative_appraisal(self):
+        with self.assertRaises(ValueError):
+            sdk.admit_result(b'invalid', bytes(32), {})
 
+    def test_no_legacy_evidence_appraiser(self):
+        for name in ('verify', 'verify_request_json', 'inspect_requirements', 'appraise', 'Session'):
+            self.assertFalse(hasattr(sdk, name), name)
 
-ROOT = Path(__file__).resolve().parents[3]
-POLICY = (ROOT / "verifier/tests/fixtures/verifier-policy-v2.json").read_bytes()
-
-
-class ClientApiTests(unittest.TestCase):
-    def test_wheel_exposes_both_client_and_verifier_build_identity(self):
-        info = confido_client.build_info()
-        client_manifest = tomllib.loads((ROOT / "client/Cargo.toml").read_text())
-        self.assertEqual(info["client"]["core"]["pipeline_revision"], 2)
-        self.assertEqual(
-            info["client"]["wrapper"]["version"], client_manifest["package"]["version"]
-        )
-        self.assertEqual(info["wrapper"]["version"], version("confido-client"))
-
-    def test_invalid_origin_or_policy_fails_before_network(self):
-        for origin in ("http://example.test", "https://example.test/other"):
-            with self.assertRaises(RuntimeError):
-                confido_client.appraise(origin, POLICY)
-        with self.assertRaises(RuntimeError):
-            confido_client.appraise("https://example.test", b"{}")
+    def test_explicit_native_library_has_no_fallback(self):
+        with self.assertRaises(OSError):
+            sdk.NativeEngine('/missing/confido/library.so', b'{}')

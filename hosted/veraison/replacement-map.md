@@ -1,5 +1,11 @@
 # Native replacement map
 
+Historical record for the standalone SNP migration at
+`4d04536d4e9961f18c6f3e140c70eef4b9649e3f`. Its unsupported composite contexts
+and surviving portable consumers describe that increment. The current
+[snapshot replacement map](snapshot-replacement-map.md) and
+[contract](README.md) supersede those statements for SDK 0.3.
+
 Starting snapshot: e09e4947c931ee77d626de3a897bf0df097e7670.
 Veraison pin: 9648cd9649df6283ad7eba3fbde11960620d2aac.
 Supported context for this increment: `snp-platform-challenge/1`, TSM JSON carrying
