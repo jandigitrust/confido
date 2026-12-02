@@ -78,7 +78,8 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 		return nil, err
 	}
 	snapshot := cfg.SchemaVersion == 2 && cfg.Model.ID == SnapshotModel
-	if (!snapshot && (cfg.SchemaVersion != 1 || cfg.Model.ID != ModelID)) || cfg.Model.MinimumGuestSVN == nil || len(cfg.CoRIM) == 0 {
+	measured := cfg.SchemaVersion == 3 && cfg.Model.ID == MeasuredModel
+	if (!snapshot && !measured && (cfg.SchemaVersion != 1 || cfg.Model.ID != ModelID)) || cfg.Model.MinimumGuestSVN == nil || len(cfg.CoRIM) == 0 {
 		return nil, fail("invalid_policy")
 	}
 	// This invokes the SNP profile's registered CoMID triple validators;
@@ -162,10 +163,14 @@ func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Lo
 	}
 	rules := modelRules(*cfg.Model.MinimumGuestSVN)
 	selectedContext, selectedVersion := Context, 3
-	if snapshot {
+	if snapshot || measured {
 		selectedContext, selectedVersion = SnapshotContext, 4
 		rules = strings.Replace(rules, "} else =", " evidence.confido_authenticated_v1.snapshot_verified == true\n evidence.confido_authenticated_v1.snapshot_reference_match == true\n} else =", 1)
-		rules = strings.ReplaceAll(rules, ModelID, SnapshotModel)
+		if measured {
+			selectedContext = MeasuredContext
+			rules = strings.Replace(rules, "} else =", " evidence.confido_authenticated_v1.measurement.boot == \"match\"\n evidence.confido_authenticated_v1.measurement.exact == true\n} else =", 1)
+		}
+		rules = strings.ReplaceAll(rules, ModelID, cfg.Model.ID)
 	}
 	if err := pm.Agent.Validate(context.Background(), rules); err != nil {
 		st.Fini()
@@ -255,7 +260,7 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 		return nil, fail("unsupported_profile")
 	}
 	nonceSize := 64
-	if e.context == SnapshotContext {
+	if e.requestVersion == 4 {
 		nonceSize = 32
 	}
 	if len(request.Nonce) != nonceSize || len(request.Evidence) == 0 {
@@ -275,14 +280,18 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 	}
 	base := handler.MustNewSchemeImplementationWrapper(sevsnp.Descriptor, sevsnp.NewImplementation())
 	var scheme handler.ISchemeHandler = &scopedScheme{ISchemeHandler: base, data: request.Evidence}
-	if e.context == SnapshotContext {
-		scheme = &snapshotScheme{ISchemeHandler: base, raw: request.Evidence, nonce: request.Nonce, store: e.material}
+	if e.requestVersion == 4 {
+		scheme = &snapshotScheme{measured: e.context == MeasuredContext, ISchemeHandler: base, raw: request.Evidence, nonce: request.Nonce, store: e.material}
 	}
 	association := map[string]any{"context": e.context, "request_sha256": digest(raw), "evidence_sha256": digest(request.Evidence), "material_sha256": e.materialSHA256, "model_sha256": e.modelSHA256}
-	if e.context == SnapshotContext {
+	if e.requestVersion == 4 {
 		association["profile"] = SnapshotProfile
 		association["coverage"] = "SNP-v2/HCL/RSA-SHA256; enrolled PCR10 and exact IMA snapshot; no replay or TLS ownership"
 		association["assumptions"] = "operator-approved platform/HCL metadata creator and CoRIM authority; no AK hardware creation/residency proof; no VCEK HWID/TCB correspondence; no revocation; current verifier clock; caller nonce reuse/attempt control; no log completeness or fresh underlying SNP assertion"
+	}
+	if e.context == MeasuredContext {
+		association["profile"] = MeasuredProfile
+		association["coverage"] = "SNP-v2/v5, HCL, RSA-SHA256 quote, enrolled PCR10, Linux SHA256 boot aggregate and exact ordered IMA baseline"
 	}
 	associationKey := fmt.Sprintf("confido-native-v%d", e.requestVersion)
 	signer := associationSigner{e.signer, association, associationKey}
@@ -305,7 +314,7 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 	_ = vts.Socket.Close()
 	defer vts.Server.Stop()
 	mediaType := sevsnp.EvidenceMediaTypeTSMJson
-	if e.context == SnapshotContext {
+	if e.requestVersion == 4 {
 		mediaType = SnapshotMediaType
 	}
 	response, err := vts.GetAttestation(ctx, &proto.AttestationToken{TenantId: "native", Data: request.Evidence, MediaType: mediaType, Nonce: request.Nonce})

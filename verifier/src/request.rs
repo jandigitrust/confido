@@ -26,6 +26,23 @@ pub fn snapshot_request_from_wire(
     material: &str,
     model: &str,
 ) -> Result<Vec<u8>, AdmissionError> {
+    request_for_context(response, certificate_table, nonce, material, model, CONTEXT)
+}
+
+/// Encode the same original wire bytes for an explicitly selected native context.
+pub fn request_for_context(
+    response: &[u8],
+    certificate_table: &[u8],
+    nonce: &[u8],
+    material: &str,
+    model: &str,
+    context: &str,
+) -> Result<Vec<u8>, AdmissionError> {
+    let profile = match context {
+        CONTEXT => PRODUCER_PROFILE,
+        crate::MEASURED_CONTEXT => crate::MEASURED_PROFILE,
+        _ => return Err(AdmissionError::Unsupported),
+    };
     if response.len() > MAX_TOKEN || certificate_table.len() > MAX_TOKEN {
         return Err(AdmissionError::Limit);
     }
@@ -59,7 +76,7 @@ pub fn snapshot_request_from_wire(
         .ok_or(AdmissionError::Malformed)?;
     let der = base64::decode(body.split_whitespace().collect::<String>())
         .map_err(|_| AdmissionError::Malformed)?;
-    let request = json!({"schema_version":4,"context":CONTEXT,"nonce":base64::encode(nonce),"material_sha256":material,"model_sha256":model,"evidence":{"profile":PRODUCER_PROFILE,"hcl":base64::encode(bytes(&ev["report"])?),"certificates":base64::encode(certificate_table),"certificate_der":base64::encode(der),"quote_message":base64::encode(bytes(&ev["quote"]["message"])?),"quote_signature":base64::encode(bytes(&ev["quote"]["signature"])?),"sha256_pcrs":pcrs,"ima":ev["ima_measurements"]}});
+    let request = json!({"schema_version":4,"context":context,"nonce":base64::encode(nonce),"material_sha256":material,"model_sha256":model,"evidence":{"profile":profile,"hcl":base64::encode(bytes(&ev["report"])?),"certificates":base64::encode(certificate_table),"certificate_der":base64::encode(der),"quote_message":base64::encode(bytes(&ev["quote"]["message"])?),"quote_signature":base64::encode(bytes(&ev["quote"]["signature"])?),"sha256_pcrs":pcrs,"ima":ev["ima_measurements"]}});
     let raw = serde_json::to_vec(&request).map_err(|_| AdmissionError::Malformed)?;
     if raw.len() > MAX_TOKEN {
         return Err(AdmissionError::Limit);
@@ -93,7 +110,8 @@ impl crate::Expectation {
             return Err(AdmissionError::Limit);
         }
         let r: Request<'_> = serde_json::from_slice(raw).map_err(|_| AdmissionError::Malformed)?;
-        if r.schema_version != 4 || r.context != CONTEXT {
+        if r.schema_version != 4 || !matches!(r.context.as_str(), CONTEXT | crate::MEASURED_CONTEXT)
+        {
             return Err(AdmissionError::Unsupported);
         }
         if nonce.len() != 32
@@ -107,6 +125,7 @@ impl crate::Expectation {
             return Err(AdmissionError::Time);
         }
         Ok(Self {
+            context: r.context,
             nonce: base64::encode_config(nonce, base64::URL_SAFE),
             request_sha256: crate::sha256(raw),
             evidence_sha256: crate::sha256(r.evidence.get().as_bytes()),

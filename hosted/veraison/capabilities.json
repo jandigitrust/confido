@@ -115,11 +115,10 @@
     "Browser service deployment requires operator-qualified same-origin or CORS/client-certificate integration; browser cannot supply a TLS exporter."
   ],
   "unperformed_validation": [
-    "No live hardware collection or real HCL/RSA producer interoperability.",
     "No production deployment, registry/publisher integration, revocation service, cross-platform qualification or formal proof.",
     "No old 35-case byte-equality acceptance; legacy invocation and native scoped EAR have intentionally different contracts.",
-    "No live qualification of current collector variants; snapshot fixtures are cryptographically coherent synthetic material under an explicit test trust domain.",
-    "No IMA replay, AK creation/residence proof, historical-time replay or deployed browser mTLS/CORS qualification."
+    "No IMA replay, AK creation/residence proof, historical-time replay or deployed browser mTLS/CORS qualification.",
+    "Other collector builds and hardware beyond the recorded and isolated JAN Genoa cases require separate qualification."
   ],
   "sdk_version": "0.3.0-alpha.1",
   "contexts": [
@@ -136,6 +135,15 @@
       "configuration_version": 2,
       "status": "implemented",
       "measurement_method": "enrolled PCR10 plus exact canonical IMA snapshot; no replay"
+    },
+    {
+      "context": "attested-snapshot/2",
+      "profile": "azure-hcl-rsa-sha256-boot-ima/2",
+      "configuration_version": 3,
+      "request_version": 4,
+      "model": "snapshot-baseline/2",
+      "status": "implemented",
+      "measurement_method": "enrolled SHA256 PCR10, kernel SHA256 boot aggregate over PCR0..9, exact ordered canonical ima-ng manifest, 40-hex ASCII template digest field"
     }
   ],
   "snapshot_links": [
@@ -208,6 +216,13 @@
       "owner": "future application/transport integration",
       "consequence": "A quoted certificate is included snapshot data; it proves neither private-key ownership nor a particular TLS connection, route or traffic authorization.",
       "context": "attested-snapshot/1"
+    },
+    {
+      "id": "genoa_boot_and_ordered_manifest",
+      "context": "attested-snapshot/2",
+      "status": "implemented",
+      "owner": "native quote verification, CoMID keys 10/11/12, OPA",
+      "consequence": "SNP v2/v5 and exact declared HCL runtime data with zero-only trailing padding. Signed boot status, exact equality, counts and up to eight mismatch positions and field names. Full replay, system-wide completeness, AK residence, revocation and workload TLS session remain outside coverage."
     }
   ]
 }

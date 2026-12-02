@@ -42,6 +42,18 @@ pub async fn run_cli(args: &[String]) -> Result<i32> {
         println!("{}", serde_json::to_string(&e)?);
         return Ok(0);
     }
+    if command == "prepare-wire" && args.len() == 8 {
+        let raw = confido::request_for_context(
+            &read(&args[3])?,
+            &read(&args[4])?,
+            &read(&args[5])?,
+            &args[6],
+            &args[7],
+            &args[2],
+        )?;
+        std::io::stdout().write_all(&raw)?;
+        return Ok(0);
+    }
     if command == "collect" && args.len() == 9 {
         let client = http_client(&args[7], &args[8])?;
         let raw = confido_client::collect_snapshot(
