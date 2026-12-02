@@ -56,7 +56,7 @@ HTTP 200 and `application/ear+jwt`, including authentic negative outcomes. Selec
 input, capacity and deadline errors produce invocation failures. Size limit is 16 MiB.
 Historical-time certificate validation and revocation checking are outside the contract.
 
-[Standalone request-v3](standalone-snp.md) · [Capability manifest](capabilities.json) · [Build and verification](../../BUILDING.md) · [Records and private reproduction](../../docs/README.md)
+[Standalone request-v3](standalone-snp.md) · [Capability manifest](capabilities.json) · [Build and verification](../../BUILDING.md) · [Hardware outcomes and private reproduction](strict-qualification.md)
 
 ## Importing the Go engine from another module
 

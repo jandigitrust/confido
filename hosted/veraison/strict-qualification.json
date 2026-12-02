@@ -1,0 +1,805 @@
+{
+  "executable_source": "1be2357040a5cfc80cbc14153c6affe82ee90b8e",
+  "source_tree": "9fb6724c5eae32cb05d3d3fbad0732d9dfe56b3a",
+  "sdk_version": "0.3.0-alpha.2",
+  "go_build_vcs_modified": false,
+  "original_inputs": {
+    "attestor_source": "75b1dd755ed5c18e7ddebb7915da09d43ce2a94b",
+    "evidence_source": "900d420b0928c4693e1143aa33a33ab670147e3c",
+    "original_collector_binary_sha256": "3eaa4a48032b460c71ef965cb6b92f752fc46d7b1c3eb70a5bf1125788c23cf4",
+    "kernel": "6.8.0-1071-azure-fde",
+    "registry_commit": "3fa7913d44a377806bd94126589be1feb362b6cb",
+    "stage_authority": "operator-approved GENXT manual one-use publisher and Genoa platform policy",
+    "historical_acceptance_sha256": "6facc8a8d091e858e925b25b45f128d440327d72d41d7b6697b210178ab227ef",
+    "historical_archive_sha256": "330d27102c47deba4807e2817a76255b6f44076d940106e0cb6d421b6e3d6a05",
+    "historical_inputs_sha256": {
+      "report": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8",
+      "amd_chain": "e6ecc853fa56d3170a624d40851f98a1036f974b50204ea69e6aec91d777aca3",
+      "vcek": "0d87d0431d711d5f735f13a805d639345d417e7714791a5ad9d822325aa30099",
+      "reference": "31d1655c424507116f1f39adbbab5d02b35524756fb7c95eb5fce4ca7672086b"
+    },
+    "policy_sha256": "7d3cf06255a691ecec351bfbeaa147317eb2de272a96969d437b051e8aceb3c1",
+    "admitted_canonical_manifest_sha256": "5633415aaefaea625689a2d116d1c928a84d030f00d2d36e6d7d2558c4545097"
+  },
+  "materials": {
+    "corim_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+    "source": "same independently admitted publisher reference and ARK/ASK route as genoa-qualification.json"
+  },
+  "dependencies": {
+    "veraison": "9648cd9649df6283ad7eba3fbde11960620d2aac",
+    "go_sev_guest": "af1c107a648f47253da23a9de7a7c82ec073cfdb",
+    "go_tpm_tools": "a70a43c8f2ac7149a6fba93d59071ee9f88fc857",
+    "go_mod_sha256": "b5de19303067af9680dfa6a1a8b80ebf336dd191345781ceba47eb8f63542f6e",
+    "go_sum_sha256": "2fe1271ac19374b10a2dba07b9387bcfea964c04bc35205433639ac866552b05"
+  },
+  "toolchains": {
+    "go": "go version go1.26.11 linux/amd64",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "node": "v24.23.0",
+    "python": "3.15.2",
+    "wasm_bindgen": "wasm-bindgen 0.2.100",
+    "maturin": "maturin 1.15.0",
+    "cc": "11.4.0"
+  },
+  "native_source_sha256": "2ca20321a93176958e2704f8d946c5e45cbbebb5b9748d5daaeec7f2d7c99259",
+  "consumer_sources_sha256": {
+    "core": "5aad74939233dcc23119e144e0122b9cd2d00dfe6ec885a0032e897985fe58eb",
+    "client": "eb447e17e54d2abfc78347b85404b801f0183b936e873074cd4b543eddb30772",
+    "cli": "37d43dd8f581d321351d0a82302dbeddba77c03865ef0205fab6244be28e3025",
+    "python": "0dbb136d8aaa474343183560ebd533825717c98d4854c8ac9c68540f1b67fc6e",
+    "wasm": "b7eec2b689bf5d24bfd62316cfb4e830592bee78b323d5913407c6e4d5d80806"
+  },
+  "artifacts": {
+    "confido-hosted": "b27bc4685635985f7fc6c159a764ed5c57977c315cedda1ad84bbce86cfe31c7",
+    "libconfido.so": "55fd3c336901905d577c3d9434003a5b257d90e7f4ef6688ad17756d9b5c0c15",
+    "libconfido.h": "1b8e87c0a2b0f34ab2d06b47ae10595f78205ae8ad5a9b94ad0673a550d23ac7",
+    "cli": "42057b938ec625a2361101c2290c01794ec684a1cbc5c3d051a57072f7c76e51",
+    "wheel": "75e94851393a80af542f5c8def0c5b7c519b83a1329699504133daf32a8e140b",
+    "installed_python_extension": "d4628432b5309579a53a7785e5b7facd80fef937e8d0152d51cf6f092ac2e85c",
+    "wasm": "73cf17778fe98b451b657fed2752f0679e9658de15e24bfe3129d15734284723",
+    "js": "271cd8d675c6395b5e9d3b7ca96a83cf6bae7cb828a25a9f4d87f7e1216d0758",
+    "wasm_glue": "ef3adbbe6874cca9d0a5bd4dbac085325c1f92eb4303f7f9751e6cc6657feb5a",
+    "chromium/runtime-manifest.json": "f95f19a01496b71b276b4a80e21529594e7f24be2a68a5174d170f44be89d536",
+    "chromium/manifest.json": "fbb9beb360f86f69c8334cc214949803bf8802adad73a9178d0592ae30de9c68",
+    "firefox/runtime-manifest.json": "f95f19a01496b71b276b4a80e21529594e7f24be2a68a5174d170f44be89d536",
+    "firefox/manifest.json": "bfb75ea11b8cf46598ca84746561f5e27b2f476577777addd502cb565d9908d8"
+  },
+  "context_runs": {
+    "attested-snapshot/2": {
+      "profile": "azure-hcl-rsa-sha256-boot-ima/2",
+      "model": "snapshot-baseline/2",
+      "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+      "recorded": [
+        {
+          "case": "signature",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "wrong_context",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "wrong_selection",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "expired",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "unrelated_challenge",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "consumer": "appraise-native",
+          "context": "attested-snapshot/2",
+          "ear_sha256": "9ee6acdcd2461b625dbe81ba75190576bd5e76e5b2ea8f5c78e405dcbc02348d",
+          "issued_at": 1796183775,
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "measurement": {
+            "boot": "match",
+            "exact": true,
+            "expected": 45,
+            "observed": 45
+          },
+          "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+          "native_status": "affirming",
+          "nonce_sha256": "df45a60763b45b9c13903bcc2c1309afe55eee89b65c6b5d8345706f0ead7c31",
+          "not_after": 1796183835,
+          "not_before": 1796183770,
+          "replay": {
+            "method": "",
+            "bank": "",
+            "initial": "",
+            "processed": 0,
+            "match": false,
+            "status": ""
+          },
+          "request_sha256": "802598732a430705df0078ae6184281d4b87bf93b1d4dd6d18cc96890d6c5420",
+          "rust_admitted": true,
+          "source": "recorded",
+          "vcek_correspondence": false,
+          "verifier_public_key_sha256": "fa40e857e4b88db21211f6f980c5a902ae7286d59f758e6295c8a7b8bc81bd18",
+          "wire_sha256": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8"
+        },
+        {
+          "consumer": "appraise-remote",
+          "context": "attested-snapshot/2",
+          "ear_sha256": "dc7666f45e07d22267919d09b12aa3840ef19e16f2b7ef7c6a622181648364a5",
+          "issued_at": 1796183775,
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "measurement": {
+            "boot": "match",
+            "exact": true,
+            "expected": 45,
+            "observed": 45
+          },
+          "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+          "native_status": "affirming",
+          "nonce_sha256": "df45a60763b45b9c13903bcc2c1309afe55eee89b65c6b5d8345706f0ead7c31",
+          "not_after": 1796183835,
+          "not_before": 1796183770,
+          "replay": {
+            "method": "",
+            "bank": "",
+            "initial": "",
+            "processed": 0,
+            "match": false,
+            "status": ""
+          },
+          "request_sha256": "802598732a430705df0078ae6184281d4b87bf93b1d4dd6d18cc96890d6c5420",
+          "rust_admitted": true,
+          "source": "recorded",
+          "vcek_correspondence": false,
+          "verifier_public_key_sha256": "fa40e857e4b88db21211f6f980c5a902ae7286d59f758e6295c8a7b8bc81bd18",
+          "wire_sha256": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8"
+        },
+        {
+          "context": "attested-snapshot/2",
+          "live_collector": false,
+          "sdk_outcomes": {
+            "python": {
+              "context": "attested-snapshot/2",
+              "mtls": "affirming",
+              "native": "affirming",
+              "negative": "contraindicated",
+              "request_sha256": "802598732a430705df0078ae6184281d4b87bf93b1d4dd6d18cc96890d6c5420"
+            },
+            "rust": {
+              "mtls": "affirming",
+              "native": "affirming",
+              "request_sha256": "802598732a430705df0078ae6184281d4b87bf93b1d4dd6d18cc96890d6c5420"
+            },
+            "wasm": {
+              "context": "attested-snapshot/2",
+              "mtls": "affirming",
+              "negative": "contraindicated",
+              "request_sha256": "802598732a430705df0078ae6184281d4b87bf93b1d4dd6d18cc96890d6c5420"
+            }
+          },
+          "source": "recorded"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "nonce",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "b2e8c9c5cd36e9f389b1395caa8127e6d106b3fa1aa55c13b084be2df12ab7a7",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "certificate",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "d89b69f2bb8020772eb929efbdf568bd19791d0c29cc8e80c5ef241fa89b0416",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "ima",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "2564012e7defdb179fe5f8ee7a7022325dc8fa3f553fa2a69a6f6e141729eae9",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "pcr",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "b9021a05d02f49f4e66eeabcd9547b3562dc436d1379c7bf923d62f528062641",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "signature",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "e5b46c6b1699c9139fe83111cfccea7994ce67743e17ff84c9d60cee5b426c22",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": true,
+          "case": "wrong_reference",
+          "material_sha256": "ad75cf3f46a35c09856b674569d30a47b84a3d2922e5a9d5998ea3b052b3d1ce",
+          "native_status": "contraindicated",
+          "request_sha256": "10eba88ff44d2e9f85bbb580274e4beb28f671ffff206df08619c66c8ba871ad",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "case": "selection",
+          "invocation_error": "invalid_policy",
+          "source": "recorded mutation"
+        },
+        {
+          "case": "context",
+          "invocation_error": "unsupported_profile",
+          "source": "recorded mutation"
+        }
+      ],
+      "fresh_attempt": {
+        "start_unix": 1796183802,
+        "received_unix": 1796183802,
+        "deadline_unix": 1796183922,
+        "nonce_sha256": "aa748e3b0751f93397fb9a107a5a1274b878c357e7b0e6a314d7f3cd1d00c8fe",
+        "binary_comparison": {
+          "matched_entries": 45,
+          "binary_sha256": "e919d6ff3b1182f706e05bfed8a8d3cb66f9566a67abd92bb79217c431cdf719",
+          "wire_sha256": "4546ee060ebdd348050519989179df93874a248994557c5127412d6226353451"
+        },
+        "hcl_sha256": "68d144e89696b284e0d462b61b7fa36e043dce20778ba5aed85625fbdf1d8576",
+        "original_snp_sha256": "d7dd37103a71625e299c84aec672a31feca3804fbbf746eba0f11a1c323fd820",
+        "quote_message_sha256": "3876253533569ac1262d28508e6e24e2d7d175e29f9ccd660ce15cae9d89f093",
+        "quote_signature_sha256": "273dc8b2bf1171c96a3029da68c466b8b32e102d2cb937c53ca21a1f8093161c",
+        "selected_pcr_count": 24,
+        "outcomes": [
+          {
+            "consumer": "appraise-native",
+            "context": "attested-snapshot/2",
+            "ear_sha256": "16543e32b9edc9cd50e88e71ac915d2593ca1634705cd37f1f4e5d5d01f66127",
+            "issued_at": 1796183818,
+            "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+            "measurement": {
+              "boot": "match",
+              "exact": true,
+              "expected": 45,
+              "observed": 45
+            },
+            "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+            "native_status": "affirming",
+            "nonce_sha256": "aa748e3b0751f93397fb9a107a5a1274b878c357e7b0e6a314d7f3cd1d00c8fe",
+            "not_after": 1796183922,
+            "not_before": 1796183802,
+            "replay": {
+              "method": "",
+              "bank": "",
+              "initial": "",
+              "processed": 0,
+              "match": false,
+              "status": ""
+            },
+            "request_sha256": "3e66fee8f23a8ca9e3eac3c648198604ccc96bc6c64449a43eb0f424b4d6d8c8",
+            "rust_admitted": true,
+            "source": "fresh",
+            "vcek_correspondence": false,
+            "verifier_public_key_sha256": "03916a20bdef5bb5911b1ea21776748b066be84e018c23325cedf71e59adfc33",
+            "wire_sha256": "4546ee060ebdd348050519989179df93874a248994557c5127412d6226353451"
+          },
+          {
+            "consumer": "appraise-remote",
+            "context": "attested-snapshot/2",
+            "ear_sha256": "64dcf63e9697ddc450578688bcdd48466c9880d91940d6ab41679d3dec54b9c9",
+            "issued_at": 1796183818,
+            "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+            "measurement": {
+              "boot": "match",
+              "exact": true,
+              "expected": 45,
+              "observed": 45
+            },
+            "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+            "native_status": "affirming",
+            "nonce_sha256": "aa748e3b0751f93397fb9a107a5a1274b878c357e7b0e6a314d7f3cd1d00c8fe",
+            "not_after": 1796183922,
+            "not_before": 1796183802,
+            "replay": {
+              "method": "",
+              "bank": "",
+              "initial": "",
+              "processed": 0,
+              "match": false,
+              "status": ""
+            },
+            "request_sha256": "3e66fee8f23a8ca9e3eac3c648198604ccc96bc6c64449a43eb0f424b4d6d8c8",
+            "rust_admitted": true,
+            "source": "fresh",
+            "vcek_correspondence": false,
+            "verifier_public_key_sha256": "03916a20bdef5bb5911b1ea21776748b066be84e018c23325cedf71e59adfc33",
+            "wire_sha256": "4546ee060ebdd348050519989179df93874a248994557c5127412d6226353451"
+          },
+          {
+            "context": "attested-snapshot/2",
+            "live_collector": true,
+            "sdk_outcomes": {
+              "python": {
+                "context": "attested-snapshot/2",
+                "mtls": "affirming",
+                "native": "affirming",
+                "negative": "contraindicated",
+                "request_sha256": "eba1d8810f02e696ee799b8b087096cc791ae6de7a417b0617f1241a5662ddee"
+              },
+              "rust": {
+                "mtls": "affirming",
+                "native": "affirming",
+                "request_sha256": "69a79c81ee3847962b3791728f190e775701d5ecdface6c000cf7d4a17d81092"
+              },
+              "wasm": {
+                "context": "attested-snapshot/2",
+                "mtls": "affirming",
+                "negative": "contraindicated",
+                "request_sha256": "3b679e554e9df1edcca7b77aa4feca7e1e691f248e3632e866a533772e7cf322"
+              }
+            },
+            "source": "fresh"
+          },
+          {
+            "case": "recorded certificate with fresh quote",
+            "native_status": "contraindicated",
+            "rust_admitted": true,
+            "source": "fresh mutation"
+          }
+        ]
+      }
+    },
+    "attested-snapshot/3": {
+      "profile": "azure-hcl-rsa-sha256-ima-replay-vcek/3",
+      "model": "snapshot-baseline/3",
+      "model_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e",
+      "recorded": [
+        {
+          "case": "signature",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "wrong_context",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "wrong_selection",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "expired",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "case": "unrelated_challenge",
+          "result": "result-admission failure",
+          "source": "recorded EAR"
+        },
+        {
+          "consumer": "appraise-native",
+          "context": "attested-snapshot/3",
+          "ear_sha256": "6209dd7f095a7a04d0269bdc1234434414808836c26ef235394556f5c3699f82",
+          "issued_at": 1796183785,
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "measurement": {
+            "boot": "match",
+            "exact": true,
+            "expected": 45,
+            "observed": 45
+          },
+          "model_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e",
+          "native_status": "affirming",
+          "nonce_sha256": "df45a60763b45b9c13903bcc2c1309afe55eee89b65c6b5d8345706f0ead7c31",
+          "not_after": 1796183844,
+          "not_before": 1796183779,
+          "replay": {
+            "method": "linux-ima-ng-le/1",
+            "bank": "sha256-pcr10",
+            "initial": "cold-boot-zero",
+            "processed": 45,
+            "match": true,
+            "status": "match"
+          },
+          "request_sha256": "cb4d74db16e0b3041c972fe5429ba71c6f077de2b5d64d225f84b8db3c9c86a8",
+          "rust_admitted": true,
+          "source": "recorded",
+          "vcek_correspondence": true,
+          "verifier_public_key_sha256": "7b2c02d571d8c038241198cb80bf2a6c469c4f0b3eb6a4955da43a3923883137",
+          "wire_sha256": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8"
+        },
+        {
+          "consumer": "appraise-remote",
+          "context": "attested-snapshot/3",
+          "ear_sha256": "648636b18ac99fcf6b3bc9027f05b3eeeb78ceb237fc6cb6755ff626cf84e7f3",
+          "issued_at": 1796183785,
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "measurement": {
+            "boot": "match",
+            "exact": true,
+            "expected": 45,
+            "observed": 45
+          },
+          "model_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e",
+          "native_status": "affirming",
+          "nonce_sha256": "df45a60763b45b9c13903bcc2c1309afe55eee89b65c6b5d8345706f0ead7c31",
+          "not_after": 1796183844,
+          "not_before": 1796183779,
+          "replay": {
+            "method": "linux-ima-ng-le/1",
+            "bank": "sha256-pcr10",
+            "initial": "cold-boot-zero",
+            "processed": 45,
+            "match": true,
+            "status": "match"
+          },
+          "request_sha256": "cb4d74db16e0b3041c972fe5429ba71c6f077de2b5d64d225f84b8db3c9c86a8",
+          "rust_admitted": true,
+          "source": "recorded",
+          "vcek_correspondence": true,
+          "verifier_public_key_sha256": "7b2c02d571d8c038241198cb80bf2a6c469c4f0b3eb6a4955da43a3923883137",
+          "wire_sha256": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8"
+        },
+        {
+          "context": "attested-snapshot/3",
+          "live_collector": false,
+          "sdk_outcomes": {
+            "python": {
+              "context": "attested-snapshot/3",
+              "mtls": "affirming",
+              "native": "affirming",
+              "negative": "contraindicated",
+              "request_sha256": "cb4d74db16e0b3041c972fe5429ba71c6f077de2b5d64d225f84b8db3c9c86a8"
+            },
+            "rust": {
+              "mtls": "affirming",
+              "native": "affirming",
+              "request_sha256": "cb4d74db16e0b3041c972fe5429ba71c6f077de2b5d64d225f84b8db3c9c86a8"
+            },
+            "wasm": {
+              "context": "attested-snapshot/3",
+              "mtls": "affirming",
+              "negative": "contraindicated",
+              "request_sha256": "cb4d74db16e0b3041c972fe5429ba71c6f077de2b5d64d225f84b8db3c9c86a8"
+            }
+          },
+          "source": "recorded"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "nonce",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "20755fc7b231f5dfcbe5b99e0dfcddf9282bef9cbf79001ecd2b21e03151abe4",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "certificate",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "fbf66ef0acd72f229d60b18b2f51cea83517767929f52b274f9bd6a89aa139b9",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "ima",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "79e15d1d78c3cb808baf67b3a170fce4be7a282f75a0f69c75009edbe1dfb0cf",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "pcr",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "d2b095cf16e1028db0ae01a627e40363212af4511ff7b2b05c1020c5dfd903da",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": false,
+          "case": "signature",
+          "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+          "native_status": "contraindicated",
+          "request_sha256": "32d536e239c4c768118ba3263417224a0034dbc1730b42ef1a0eed7cfb5de200",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "authenticated_measurement": true,
+          "case": "wrong_reference",
+          "material_sha256": "ad75cf3f46a35c09856b674569d30a47b84a3d2922e5a9d5998ea3b052b3d1ce",
+          "native_status": "contraindicated",
+          "request_sha256": "d061be86c0663ae13e3da7e6f9b31a4e841d4f44d5c4a935ec1caca80366c2e6",
+          "rust_admitted": true,
+          "source": "recorded mutation"
+        },
+        {
+          "case": "selection",
+          "invocation_error": "invalid_policy",
+          "source": "recorded mutation"
+        },
+        {
+          "case": "context",
+          "invocation_error": "unsupported_profile",
+          "source": "recorded mutation"
+        }
+      ],
+      "fresh_attempt": {
+        "start_unix": 1796183824,
+        "received_unix": 1796183824,
+        "deadline_unix": 1796183944,
+        "nonce_sha256": "cd4734516211e7959b5af63cb624ab8cb30eff441732be0f6394d24778c9f65d",
+        "binary_comparison": {
+          "matched_entries": 45,
+          "binary_sha256": "e919d6ff3b1182f706e05bfed8a8d3cb66f9566a67abd92bb79217c431cdf719",
+          "wire_sha256": "6d480457c302cdd28428fe9dbe173d376e2c34c0c86c295cdbcecf8a2cbc77ce"
+        },
+        "hcl_sha256": "29fd4f060053c3673060fa43d4fcea7b2e78aa5771562e0d98bc4da7a75c8ce4",
+        "original_snp_sha256": "71090cd51f17262a0d43bba1650850682ec74d56321164fe05e43f2c6ad8d027",
+        "quote_message_sha256": "2daa981412d72d9ce0ec923d809843cb70e02356b0a0cc893d707206814fbe0c",
+        "quote_signature_sha256": "9c611e722b27a572a092ba144b886192f4af6650dd082d290c3b134331dcc622",
+        "selected_pcr_count": 24,
+        "outcomes": [
+          {
+            "consumer": "appraise-native",
+            "context": "attested-snapshot/3",
+            "ear_sha256": "6f48b8b1fe923450bf974bf3916f7f345119fba3179fdd8ea40f8a739074b355",
+            "issued_at": 1796183843,
+            "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+            "measurement": {
+              "boot": "match",
+              "exact": true,
+              "expected": 45,
+              "observed": 45
+            },
+            "model_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e",
+            "native_status": "affirming",
+            "nonce_sha256": "cd4734516211e7959b5af63cb624ab8cb30eff441732be0f6394d24778c9f65d",
+            "not_after": 1796183944,
+            "not_before": 1796183824,
+            "replay": {
+              "method": "linux-ima-ng-le/1",
+              "bank": "sha256-pcr10",
+              "initial": "cold-boot-zero",
+              "processed": 45,
+              "match": true,
+              "status": "match"
+            },
+            "request_sha256": "1b6a950b36fc6f3929ca9314a376ca2263e35bffd9a5b67e0cc23332e9bb2592",
+            "rust_admitted": true,
+            "source": "fresh",
+            "vcek_correspondence": true,
+            "verifier_public_key_sha256": "5e062e8172aa71e6f58187c8f5fcf93aa903855523d331d5ef4b0626c40601df",
+            "wire_sha256": "6d480457c302cdd28428fe9dbe173d376e2c34c0c86c295cdbcecf8a2cbc77ce"
+          },
+          {
+            "consumer": "appraise-remote",
+            "context": "attested-snapshot/3",
+            "ear_sha256": "a95565d55baf9fd17f79e73ffec80b90f9d8ed670b5ce90b2173f2e3d9241f02",
+            "issued_at": 1796183843,
+            "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+            "measurement": {
+              "boot": "match",
+              "exact": true,
+              "expected": 45,
+              "observed": 45
+            },
+            "model_sha256": "62722591d581217fc6532c102668cb6b569e5e545c7b1ef0d9dd74a192c5d72e",
+            "native_status": "affirming",
+            "nonce_sha256": "cd4734516211e7959b5af63cb624ab8cb30eff441732be0f6394d24778c9f65d",
+            "not_after": 1796183944,
+            "not_before": 1796183824,
+            "replay": {
+              "method": "linux-ima-ng-le/1",
+              "bank": "sha256-pcr10",
+              "initial": "cold-boot-zero",
+              "processed": 45,
+              "match": true,
+              "status": "match"
+            },
+            "request_sha256": "1b6a950b36fc6f3929ca9314a376ca2263e35bffd9a5b67e0cc23332e9bb2592",
+            "rust_admitted": true,
+            "source": "fresh",
+            "vcek_correspondence": true,
+            "verifier_public_key_sha256": "5e062e8172aa71e6f58187c8f5fcf93aa903855523d331d5ef4b0626c40601df",
+            "wire_sha256": "6d480457c302cdd28428fe9dbe173d376e2c34c0c86c295cdbcecf8a2cbc77ce"
+          },
+          {
+            "context": "attested-snapshot/3",
+            "live_collector": true,
+            "sdk_outcomes": {
+              "python": {
+                "context": "attested-snapshot/3",
+                "mtls": "affirming",
+                "native": "affirming",
+                "negative": "contraindicated",
+                "request_sha256": "b0eb4347a6c3b8ab9db3963f664ed62dea6a079566577d9ea6a372cc7398a5be"
+              },
+              "rust": {
+                "mtls": "affirming",
+                "native": "affirming",
+                "request_sha256": "b71b6c6db16d456c15f27cedaca0a95a9a39a50bbf6df4adc912b5d7d6814d14"
+              },
+              "wasm": {
+                "context": "attested-snapshot/3",
+                "mtls": "affirming",
+                "negative": "contraindicated",
+                "request_sha256": "8f50f68d735b540a50b7ed2e71159a6ef8b0e5354dba04529a91da79f4c71400"
+              }
+            },
+            "source": "fresh"
+          },
+          {
+            "case": "recorded certificate with fresh quote",
+            "native_status": "contraindicated",
+            "rust_admitted": true,
+            "source": "fresh mutation"
+          }
+        ]
+      }
+    }
+  },
+  "suite": {
+    "go_race_passed": [
+      "TestSignatureAndShape/signature",
+      "TestSignatureAndShape/short_report",
+      "TestSignatureAndShape/missing_collateral",
+      "TestSignatureAndShape",
+      "TestNativeMaterialQueries/wrong_anchor",
+      "TestNativeMaterialQueries/wrong_subject",
+      "TestNativeMaterialQueries/wrong_reference",
+      "TestNativeMaterialQueries/missing_reference",
+      "TestNativeMaterialQueries/expired",
+      "TestNativeMaterialQueries/not_yet_valid",
+      "TestNativeMaterialQueries",
+      "TestMaterialAdmissionAndServiceFailure",
+      "TestPolicyEngineFailure",
+      "TestResultAssociationAndSignerFailures/failure",
+      "TestResultAssociationAndSignerFailures/signature",
+      "TestResultAssociationAndSignerFailures/nonce",
+      "TestResultAssociationAndSignerFailures/association",
+      "TestResultAssociationAndSignerFailures/material_hash",
+      "TestResultAssociationAndSignerFailures/child",
+      "TestResultAssociationAndSignerFailures",
+      "TestConcurrentMaterialIsolation",
+      "TestBadSignerAdmissionAndClosedEngine",
+      "TestRegisteredProfileAdmission/bad-ta-no-vendor",
+      "TestRegisteredProfileAdmission/bad-ta-no-model",
+      "TestRegisteredProfileAdmission/bad-refval-no-key",
+      "TestRegisteredProfileAdmission/bad-refval-key",
+      "TestRegisteredProfileAdmission",
+      "TestRealSNP",
+      "TestPolicyAndIsolation",
+      "TestUnsupportedContexts",
+      "TestModelRestrictions/guest_svn",
+      "TestModelRestrictions/vmpl",
+      "TestModelRestrictions/debug",
+      "TestModelRestrictions/migration",
+      "TestModelRestrictions/verified",
+      "TestModelRestrictions/missing_debug",
+      "TestModelRestrictions/missing_migration",
+      "TestModelRestrictions",
+      "TestGenoaHardware/attested-snapshot/2",
+      "TestGenoaHardware/attested-snapshot/3",
+      "TestGenoaHardware",
+      "TestHTTPContract",
+      "TestHTTPBodyReadDeadline",
+      "TestInstalledLibrary",
+      "TestIMAReferenceVector",
+      "TestStrictContentReplay/positive",
+      "TestStrictContentReplay/payload",
+      "TestStrictContentReplay/display",
+      "TestStrictContentReplay/filename",
+      "TestStrictContentReplay/violation",
+      "TestStrictContentReplay/ambiguous_name",
+      "TestStrictContentReplay/basename",
+      "TestStrictContentReplay/missing",
+      "TestStrictContentReplay/extra",
+      "TestStrictContentReplay/duplicate",
+      "TestStrictContentReplay/order",
+      "TestStrictContentReplay/target",
+      "TestStrictContentReplay/initial",
+      "TestStrictContentReplay",
+      "TestStrictIntegrity/hwid",
+      "TestStrictIntegrity/masked",
+      "TestStrictIntegrity/lower",
+      "TestStrictIntegrity/higher",
+      "TestStrictIntegrity/missing",
+      "TestStrictIntegrity/malformed",
+      "TestStrictIntegrity/provisional",
+      "TestStrictIntegrity/wrong_bank",
+      "TestStrictIntegrity/algorithm",
+      "TestStrictIntegrity/template",
+      "TestStrictIntegrity/truncated",
+      "TestStrictIntegrity/minimum_tcb",
+      "TestStrictIntegrity",
+      "TestInstalledService",
+      "TestSnapshotRustAdmission",
+      "TestSnapshotNativeAndRemoteConsumers",
+      "TestAttestedSnapshot/hcl",
+      "TestAttestedSnapshot/report_key",
+      "TestAttestedSnapshot/report_signature",
+      "TestAttestedSnapshot/signature",
+      "TestAttestedSnapshot/certificate",
+      "TestAttestedSnapshot/log",
+      "TestAttestedSnapshot/pcr",
+      "TestAttestedSnapshot/nonce",
+      "TestAttestedSnapshot/material",
+      "TestAttestedSnapshot/model",
+      "TestAttestedSnapshot",
+      "TestSnapshotReferenceAppraisal",
+      "TestSnapshotConcurrent",
+      "TestMeasuredSnapshot/positive",
+      "TestMeasuredSnapshot/boot_pcr",
+      "TestMeasuredSnapshot/absent",
+      "TestMeasuredSnapshot/ambiguous",
+      "TestMeasuredSnapshot/missing_suffix",
+      "TestMeasuredSnapshot/extra_duplicate",
+      "TestMeasuredSnapshot/order",
+      "TestMeasuredSnapshot/content",
+      "TestMeasuredSnapshot",
+      "TestMeasuredUnsupportedEncoding/sha1_file",
+      "TestMeasuredUnsupportedEncoding/sha1_bank",
+      "TestMeasuredUnsupportedEncoding/padding",
+      "TestMeasuredUnsupportedEncoding"
+    ],
+    "go_failures": [],
+    "go_exit": 0,
+    "rust_admission_unit_tests": 4,
+    "python_sdk_tests": 4,
+    "packaging_tests": 18,
+    "extension_ui_per_browser": {
+      "matching": 3,
+      "cross_context_rejected": 6,
+      "execution": "packaged script with DOM/worker harness"
+    },
+    "go_mod_tidy_diff": false
+  },
+  "recorded_binary_comparison": {
+    "matched_entries": 45,
+    "binary_sha256": "e919d6ff3b1182f706e05bfed8a8d3cb66f9566a67abd92bb79217c431cdf719",
+    "wire_sha256": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8"
+  },
+  "harness_sha256": {
+    "scripts/check_snapshot.py": "670ee23683ab38be8eab8501575e9b44be5bfe0e312199198fad2aeae1a2cd25",
+    "scripts/check_snapshot_python.py": "e74f2c8345d7dd092684c6774d4c0073449b5354634cd72d5f3c6f6378f13d61",
+    "scripts/check_snapshot_browser.mjs": "eaddc6647c5832ca51ae29e0dc6179c7fe5c99df51ebb390a037192f850c2301",
+    "scripts/capture_genoa.py": "28c1f4e337f224ea8f18d20041cc317a566dfee8c793566c65bda07e72f59193",
+    "scripts/check_jan_ima.py": "9b21cf0b679c1c991de6a8ff325e8dadcce078026379c54a096bd877c66cbea6",
+    "hosted/veraison/genoa_test.go": "b9edff2f9259d1de835a1c50913cac1c905450b8e8fc1142c7106902604d659e",
+    "hosted/veraison/snapshot_consumers_test.go": "da67eb49b1f339cabebbcbb6d68fbea9ec5f41c2c692e8a5918e2a43175dbd52",
+    "hosted/veraison/replay_test.go": "1bb1eebd270dfeccd21167f762f83be8b1f331f75c337cd4bebdb8aca810e7c5"
+  },
+  "wheel_name": "confido_client-0.3.0a2-cp315-cp315-manylinux_2_34_x86_64.whl",
+  "qualification_scope": {
+    "collector_transport": "isolated JAN loopback behind test mTLS frontend; real unpredictable challenge per context",
+    "recorded": "original archived nonce and quote, newly signed EAR at current verification clock",
+    "fresh": "one 120-second caller attempt per context; multiple real collections for adapter parity",
+    "python": "release wheel for fresh attempts; installed compiled development module for full suite",
+    "browser": "compiled WASM, Node mTLS; browser deployment untested",
+    "extension": "Chromium and Firefox packages with asset fingerprints and UI selection harness; no live workload binding"
+  }
+}
