@@ -270,6 +270,18 @@
     "rust_core_tests": 5,
     "cli_build": "passed",
     "python_packaging_tests": 23,
-    "python": "CPython 3.15.2"
+    "python": "CPython 3.15.2",
+    "rust_appraisal_consumers": {
+      "tests": [
+        "TestSnapshotRustAdmission",
+        "TestSnapshotNativeAndRemoteConsumers"
+      ],
+      "exit_code": 0,
+      "routes": [
+        "native C ABI 3",
+        "HTTPS/mTLS"
+      ],
+      "note": "Focused execution after the native runner; same runtime/harness code and native artifacts. Archived hardware cases remain unperformed."
+    }
   }
 }

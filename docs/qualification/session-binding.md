@@ -12,7 +12,11 @@ race detector, installed C ABI and compiled C example outside the checkout,
 Rust formatting/strict Clippy, Rust client unit checks, and the real TLS test
 invoked explicitly (not skipped). The complete native regression had 152 passing
 tests, zero failures and four optional snapshot cross-runtime tests skipped; the
-machine record lists their exact names. Five portable core tests, CLI build and
+machine record lists their exact names. Two skipped checks were then executed
+explicitly: `TestSnapshotRustAdmission` and
+`TestSnapshotNativeAndRemoteConsumers` both passed under the race detector,
+covering existing Rust appraisal/admission through native ABI 3 and HTTPS/mTLS.
+Five portable core tests, CLI build and
 23 Python packaging tests passed separately, with CPython 3.15.2 for packaging.
 These are new executions; no earlier SDK/hardware report is substituted for them.
 
@@ -39,7 +43,8 @@ workload TLS composition, deployment or browser qualification is claimed.
 These checks do not qualify the unfinished GA4GH SDK adapter migration or its
 complete Rust/CLI/Python transport suite. That work remains
 [SDK #390](https://github.com/ga4gh/ga4gh-sdk/issues/390), coordinated with
-[Confido #25](https://github.com/jandigitrust/confido/issues/25). The four optional
-snapshot consumer checks were not run locally here; existing snapshot semantics
-are retained by the native regression and portable core checks, and the existing
-CI snapshot job remains configured to exercise its complete consumer paths.
+[Confido #25](https://github.com/jandigitrust/confido/issues/25). The two archived Genoa hardware
+consumer cases were not run locally here. Existing snapshot semantics are retained
+by the native regression, focused Rust native/mTLS checks and portable core
+checks; the existing CI snapshot job remains configured for its complete consumer
+paths.
