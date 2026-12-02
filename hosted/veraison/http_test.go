@@ -7,14 +7,11 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/base64"
-	"encoding/json"
 	"io"
 	"log"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 )
@@ -51,109 +48,66 @@ func tlsHost(t *testing.T, h http.Handler) (*httptest.Server, *http.Client) {
 	return server, client
 }
 
-func httpCall(t *testing.T, client *http.Client, method, url, contentType string, input []byte) (int, []byte) {
-	t.Helper()
-	request, err := http.NewRequest(method, url, bytes.NewReader(input))
-	if err != nil {
-		t.Fatal("HTTP request creation failed")
-	}
-	request.Header.Set("Content-Type", contentType)
-	response, err := client.Do(request)
-	if err != nil {
-		t.Fatal("authenticated HTTPS request failed")
-	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxPayload+1))
-	if err != nil {
-		t.Fatal("HTTP response read failed")
-	}
-	if response.Header.Get("Cache-Control") != "no-store" {
-		t.Fatal("missing sensitive-response cache control")
-	}
-	return response.StatusCode, body
-}
-
-func TestMutuallyAuthenticatedHTTPContract(t *testing.T) {
-	e := newTestEngine(t)
-	h, err := NewHTTPHandler(e, 2, 5*time.Second)
+func TestHTTPContract(t *testing.T) {
+	e := testEngine(t, 0)
+	h, err := NewHTTPHandler(e, 1, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	server, client := tlsHost(t, h)
-	if response, err := server.Client().Post(server.URL+"/v2/verify", "application/json", bytes.NewReader(fixture(t))); err == nil {
+	if response, err := server.Client().Get(server.URL + "/v3/selection"); err == nil {
 		response.Body.Close()
-		t.Fatal("service accepted a client without a certificate")
-	}
-	positive := fixture(t)
-	negative := mutation(t, func(v map[string]any) {
-		v["context"].(map[string]any)["expected_nonce_base64"] = base64.StdEncoding.EncodeToString(make([]byte, 32))
-	})
-	for _, input := range [][]byte{positive, negative} {
-		status, payload := httpCall(t, client, "POST", server.URL+"/v2/verify", "application/json", input)
-		want, err := oracle(t).invoke(t.Context(), "verify", input)
-		if status != 200 || err != nil || !bytes.Equal(payload, want) {
-			t.Fatal("HTTP changed a completed appraisal")
-		}
+		t.Fatal("unauthorized caller")
 	}
 	for _, tc := range []struct {
-		name   string
-		input  []byte
-		status int
-		kind   string
+		method, path, media string
+		body                []byte
+		status              int
 	}{
-		{"malformed", []byte("PRIVATE_BAD_INPUT"), 400, "invalid_input"},
-		{"policy", mutation(t, func(v map[string]any) { v["policy"] = base64.StdEncoding.EncodeToString([]byte("PRIVATE_BAD_POLICY")) }), 400, "invalid_policy"},
-		{"version", mutation(t, func(v map[string]any) { v["schema_version"] = float64(99) }), 422, "unsupported_version"},
-		{"limit", bytes.Repeat([]byte{' '}, MaxBundle+1), 413, "resource_limit"},
+		{"GET", "/v3/selection", "", nil, 200},
+		{"POST", "/v3/appraise", "application/json", encode(requestFixture(t, e)), 200},
+		{"POST", "/v2/verify", "application/json", []byte("{}"), 410},
+		{"POST", "/v1/configuration/validate", "application/json", []byte("{}"), 410},
+		{"GET", "/v3/appraise", "application/json", nil, 405},
+		{"POST", "/v3/appraise", "text/plain", nil, 415},
+		{"POST", "/v3/appraise", "application/json", []byte("PRIVATE_INVALID_INPUT"), 400},
+		{"POST", "/v3/appraise", "application/json", bytes.Repeat([]byte{' '}, MaxBundle+1), 413},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			status, body := httpCall(t, client, "POST", server.URL+"/v2/verify", "application/json", tc.input)
-			var failure Failure
-			if json.Unmarshal(body, &failure) != nil || status != tc.status || failure.Kind != tc.kind || bytes.Contains(body, []byte("PRIVATE")) {
-				t.Fatal("HTTP invocation error mapping changed")
-			}
-		})
+		request, _ := http.NewRequest(tc.method, server.URL+tc.path, bytes.NewReader(tc.body))
+		request.Header.Set("Content-Type", tc.media)
+		response, err := client.Do(request)
+		if err != nil {
+			t.Fatal("HTTP request")
+		}
+		body, err := io.ReadAll(io.LimitReader(response.Body, MaxBundle+1))
+		response.Body.Close()
+		if err != nil || response.StatusCode != tc.status || response.Header.Get("Cache-Control") != "no-store" {
+			t.Fatal("HTTP contract", tc.path, response.StatusCode)
+		}
+		if tc.status != 200 && bytes.Contains(body, []byte("PRIVATE")) {
+			t.Fatal("unsafe error")
+		}
 	}
-	if status, _ := httpCall(t, client, "GET", server.URL+"/v2/verify", "application/json", nil); status != 405 {
-		t.Fatal("unsupported HTTP method accepted")
-	}
-	if status, _ := httpCall(t, client, "POST", server.URL+"/v2/verify", "text/plain", positive); status != 415 {
-		t.Fatal("unsupported media type accepted")
-	}
-	config, err := os.ReadFile("../../verifier/tests/fixtures/sdk-prepared-configuration.json")
+	h.slots <- struct{}{}
+	response, err := client.Post(server.URL+"/v3/appraise", "application/json", bytes.NewReader(encode(requestFixture(t, e))))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("capacity request")
 	}
-	if status, body := httpCall(t, client, "POST", server.URL+"/v1/configuration/validate", "application/json", config); status != 204 || len(body) != 0 {
-		t.Fatal("prepared configuration did not validate early")
-	}
-	h.slots <- struct{}{}
-	h.slots <- struct{}{}
-	if status, _ := httpCall(t, client, "POST", server.URL+"/v2/verify", "application/json", positive); status != 503 {
-		t.Fatal("service exceeded concurrency budget")
-	}
+	response.Body.Close()
 	<-h.slots
-	<-h.slots
-}
-
-func TestHTTPDeadlineDoesNotFallback(t *testing.T) {
-	e := newTestEngine(t)
-	h, _ := NewHTTPHandler(e, 1, time.Nanosecond)
-	server, client := tlsHost(t, h)
-	status, body := httpCall(t, client, "POST", server.URL+"/v2/verify", "application/json", fixture(t))
-	if status != 504 || !bytes.Contains(body, []byte(`"kind":"internal"`)) {
-		t.Fatal("expired native invocation returned appraisal")
+	if response.StatusCode != 503 {
+		t.Fatal("capacity budget")
 	}
 }
 
 func TestHTTPBodyReadDeadline(t *testing.T) {
-	e := newTestEngine(t)
+	e := testEngine(t, 0)
 	h, _ := NewHTTPHandler(e, 1, 150*time.Millisecond)
 	server, client := tlsHost(t, h)
 	reader, writer := io.Pipe()
 	defer reader.Close()
 	defer writer.Close()
-	request, err := http.NewRequest("POST", server.URL+"/v2/verify", reader)
+	request, err := http.NewRequest("POST", server.URL+"/v3/appraise", reader)
 	if err != nil {
 		t.Fatal("request creation failed")
 	}
@@ -166,8 +120,5 @@ func TestHTTPBodyReadDeadline(t *testing.T) {
 	defer response.Body.Close()
 	if response.StatusCode != 504 {
 		t.Fatal("body read exceeded the request deadline")
-	}
-	if len(e.store.active) != 0 {
-		t.Fatal("incomplete body admitted a request")
 	}
 }

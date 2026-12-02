@@ -50,13 +50,3 @@ func (r registry[T]) LookupByMediaType(mediaType string) (T, error) {
 	var zero T
 	return zero, plugin.ErrNotFound
 }
-
-type pluginInfo struct{ name string }
-
-func (p pluginInfo) Init(*plugin.Parameters) error { return nil }
-func (p pluginInfo) Fini() error                   { return nil }
-func (p pluginInfo) GetName() string               { return p.name }
-func (p pluginInfo) GetAttestationScheme() string  { return schemeName }
-func (p pluginInfo) GetSupportedMediaTypes() map[string][]string {
-	return map[string][]string{"verification": {mediaType}}
-}

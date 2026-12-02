@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "maturity": "experimental",
+  "context": "snp-platform-challenge/1",
+  "request_version": 3,
+  "c_abi_version": 2,
+  "veraison_revision": "9648cd9649df6283ad7eba3fbde11960620d2aac",
+  "links": [
+    {
+      "id": "snp_signature_chain",
+      "status": "implemented",
+      "owner": "scheme/sevsnp.ValidateEvidenceIntegrity -> go-sev-guest/verify.SnpAttestation",
+      "context": "snp-platform-challenge/1",
+      "consequence": "Original TSM report delegates to stock SNP chain, signature and certificate product checks, with admitted ARK equality and current verifier clock."
+    },
+    {
+      "id": "report_certificate_identity",
+      "status": "partial",
+      "owner": "upstream SNP/go-sev-guest",
+      "context": "snp-platform-challenge/1",
+      "consequence": "Report signing key and certificate product are checked; ChipID/HWID and ReportedTCB/VCEK extension equality are not independently enforced. No device identity or certificate-correspondence completeness claim."
+    },
+    {
+      "id": "caller_challenge",
+      "status": "implemented",
+      "owner": "scheme/sevsnp.validateSessionNonce",
+      "context": "snp-platform-challenge/1",
+      "consequence": "All 64 report_data bytes must equal an independently selected caller nonce. Caller must track freshness and replay; a recorded fixture is not live freshness evidence."
+    },
+    {
+      "id": "hcl_ak_link",
+      "status": "unsupported",
+      "owner": null,
+      "context": "azure-snp-vtpm-ima/1",
+      "consequence": "No HCL metadata commitment or authenticated AK; requested context is rejected before VTS."
+    },
+    {
+      "id": "tpm_quote",
+      "status": "unsupported",
+      "owner": null,
+      "context": "azure-snp-vtpm-ima/1",
+      "consequence": "EnactTrust ECDSA envelope does not fit the actual RSA HCL producer. No quote/PCR assertion or RSA compatibility."
+    },
+    {
+      "id": "ima_snapshot",
+      "status": "unsupported",
+      "owner": null,
+      "context": "azure-snp-vtpm-ima/1",
+      "consequence": "No snapshot transcript, IMA parsing/replay, PCR10, enrolled-PCR or workload measurement guarantee."
+    },
+    {
+      "id": "snp_reference_measurements",
+      "status": "implemented",
+      "owner": "scheme/sevsnp.GetReferenceValueIDs/AppraiseClaims",
+      "context": "snp-platform-challenge/1",
+      "consequence": "Real class OID + launch measurement instance query and native matcher compare admitted measurements. Policy/current TCB/platform info/report IDs/ChipID/committed versions are skipped by the upstream matcher; no completeness claim for those fields."
+    },
+    {
+      "id": "material_query_isolation",
+      "status": "implemented",
+      "owner": "store-plugin/corim-store -> corim-store/pkg/store/query",
+      "context": "snp-platform-challenge/1",
+      "consequence": "Fresh immutable per-engine SQLite store, real subject/environment selectors, active triples and CoRIM validity queries. No shared request-time admission or sidecars. Missing store service fails invocation."
+    },
+    {
+      "id": "publisher_authority",
+      "status": "assumed",
+      "owner": "operator admission",
+      "context": "snp-platform-challenge/1",
+      "consequence": "Only independently approved unsigned CoRIM is accepted. Operator authorizes ARK, references and model. Insecure store insertion is format handling, never publisher verification. No signed-CoRIM, Teraveri retrieval or publisher authorization service."
+    },
+    {
+      "id": "baseline_policy",
+      "status": "implemented",
+      "owner": "PolicyManager -> Agent -> OPA",
+      "context": "snp-platform-challenge/1",
+      "consequence": "Mandatory immutable rules digest; authenticated verified flag, minimum Guest SVN, VMPL zero, debug false, migration false. No caller Rego, model inheritance, general key constraints or minimum certificate TCB model."
+    },
+    {
+      "id": "native_result",
+      "status": "implemented",
+      "owner": "VTS.finalize -> EAR signer",
+      "context": "snp-platform-challenge/1",
+      "consequence": "Original signed native EAR, status derived from vector, signed request/evidence/material/model selection hashes and nonce; exactly one SEVSNP child. No reconstructed legacy verdict. Early negatives can finish before OPA; policy digest identifies selection, not proof it executed."
+    },
+    {
+      "id": "workload_tls_binding",
+      "status": "unsupported",
+      "owner": null,
+      "context": "tls-session/1",
+      "consequence": "No attested workload certificate, exporter or TEE-to-session binding. Service mTLS authenticates API callers only; requested TLS context is rejected."
+    },
+    {
+      "id": "historical_time",
+      "status": "unsupported",
+      "owner": null,
+      "context": "snp-platform-challenge/1",
+      "consequence": "Stock time.Now is authoritative; no caller replay timestamp."
+    },
+    {
+      "id": "revocation_collateral",
+      "status": "partial",
+      "owner": "upstream stock options",
+      "context": "snp-platform-challenge/1",
+      "consequence": "Certificate retrieval and revocation checking disabled. All collateral must be supplied; acceptance does not assert non-revocation."
+    }
+  ],
+  "environmental_assumptions": [
+    "Correct current verifier clock and independently approved operator material/model/signing key.",
+    "Caller supplies an independent unpredictable 64-byte nonce and applies its own freshness/replay policy.",
+    "Linux amd64/glibc; temporary loopback bind allowed by VTS Init; no socket is served.",
+    "Embedding application configures upstream logging before concurrent engines. C ABI requires runtime_init; CLI initializes explicitly."
+  ],
+  "unperformed_validation": [
+    "No live hardware collection or real HCL/RSA producer interoperability.",
+    "No production deployment, registry/publisher integration, revocation service, cross-platform qualification or formal proof.",
+    "No old 35-case byte-equality acceptance; legacy invocation and native scoped EAR have intentionally different contracts."
+  ]
+}

@@ -11,110 +11,110 @@ import (
 	"time"
 )
 
-// HTTPHandler exposes explicit hosted execution over mutually authenticated TLS.
-// The caller controls the complete envelope. Client-CA admission authorizes that
-// caller to submit policy; it does not approve a peer-provided policy for them.
+// HTTPHandler serves native v3 EAR appraisal to authenticated API clients.
 type HTTPHandler struct {
 	engine  *Engine
 	slots   chan struct{}
 	timeout time.Duration
 }
 
-// NewHTTPHandler sets service budgets; the executable additionally bounds socket
-// and header I/O. Embedders must configure equivalent http.Server limits.
+// NewHTTPHandler sets operation budgets. Embedders must also bound headers and
+// socket I/O in their http.Server and require verified client certificates.
 func NewHTTPHandler(engine *Engine, concurrency int, timeout time.Duration) (*HTTPHandler, error) {
 	if engine == nil || concurrency < 1 || timeout <= 0 {
 		return nil, internal()
 	}
-	return &HTTPHandler{engine: engine, slots: make(chan struct{}, concurrency), timeout: timeout}, nil
+	return &HTTPHandler{engine, make(chan struct{}, concurrency), timeout}, nil
 }
-
 func (h *HTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 {
-		writeFailure(w, http.StatusUnauthorized, internal())
+		writeFailure(w, 401, internal())
 		return
 	}
-	if r.URL.Path != "/v2/verify" && r.URL.Path != "/v1/configuration/validate" {
-		writeFailure(w, http.StatusNotFound, &Failure{Kind: "invalid_input"})
+	if r.URL.Path == "/v3/selection" {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			writeFailure(w, http.StatusMethodNotAllowed, fail("invalid_input"))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(h.engine.Selection())
+		return
+	}
+	if r.URL.Path == "/v2/verify" || r.URL.Path == "/v1/configuration/validate" {
+		writeFailure(w, 410, fail("unsupported_version"))
+		return
+	}
+	if r.URL.Path != "/v3/appraise" {
+		writeFailure(w, 404, fail("invalid_input"))
 		return
 	}
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
-		writeFailure(w, http.StatusMethodNotAllowed, &Failure{Kind: "invalid_input"})
+		writeFailure(w, 405, fail("invalid_input"))
 		return
 	}
-	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || contentType != "application/json" {
-		writeFailure(w, http.StatusUnsupportedMediaType, &Failure{Kind: "invalid_input"})
+	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mt != "application/json" {
+		writeFailure(w, 415, fail("invalid_input"))
 		return
 	}
 	select {
 	case h.slots <- struct{}{}:
 		defer func() { <-h.slots }()
 	default:
-		writeFailure(w, http.StatusServiceUnavailable, internal())
+		writeFailure(w, 503, internal())
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
-	// The executable's HTTP server also enforces ReadTimeout. Setting the
-	// request deadline here includes body reads in the per-request budget.
 	deadline, _ := ctx.Deadline()
 	_ = http.NewResponseController(w).SetReadDeadline(deadline)
-	input, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBundle))
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBundle))
 	if err != nil {
 		var limit *http.MaxBytesError
 		var network net.Error
 		if ctx.Err() != nil || (errors.As(err, &network) && network.Timeout()) {
 			writeFailure(w, http.StatusGatewayTimeout, internal())
 		} else if errors.As(err, &limit) {
-			writeFailure(w, http.StatusRequestEntityTooLarge, &Failure{Kind: "resource_limit"})
+			writeFailure(w, 413, fail("resource_limit"))
 		} else {
-			writeFailure(w, http.StatusBadRequest, &Failure{Kind: "invalid_input"})
+			writeFailure(w, 400, fail("invalid_input"))
 		}
 		return
 	}
-	var result []byte
-	if r.URL.Path == "/v1/configuration/validate" {
-		err = h.engine.ValidateConfiguration(ctx, input)
-	} else {
-		result, err = h.engine.Verify(ctx, input)
-	}
+	result, err := h.engine.Verify(ctx, raw)
 	if err != nil {
-		status := http.StatusInternalServerError
-		var failure *Failure
-		if errors.As(err, &failure) {
-			switch failure.Kind {
-			case "resource_limit":
-				status = http.StatusRequestEntityTooLarge
+		status := 500
+		var f *Failure
+		if errors.As(err, &f) {
+			switch f.Kind {
 			case "unsupported_version", "unsupported_profile":
-				status = http.StatusUnprocessableEntity
+				status = 422
 			case "invalid_input", "invalid_policy", "invalid_context":
-				status = http.StatusBadRequest
+				status = 400
+			case "resource_limit":
+				status = 413
 			}
 		}
 		if ctx.Err() != nil {
-			status = http.StatusGatewayTimeout
+			status = 504
 		}
 		writeFailure(w, status, err)
 		return
 	}
-	if r.URL.Path == "/v1/configuration/validate" {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	w.WriteHeader(http.StatusOK)
+	w.Header().Set("Content-Type", "application/ear+jwt")
+	w.WriteHeader(200)
 	_, _ = w.Write(result)
 }
-
 func writeFailure(w http.ResponseWriter, status int, err error) {
-	failure := &Failure{Kind: "internal"}
-	var classified *Failure
-	if errors.As(err, &classified) && knownKind(classified.Kind) {
-		failure = classified
+	f := &Failure{Kind: "internal"}
+	var typed *Failure
+	if errors.As(err, &typed) {
+		f = typed
 	}
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(failure)
+	_ = json.NewEncoder(w).Encode(f)
 }

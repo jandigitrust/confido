@@ -1,134 +1,66 @@
 package veraison
 
 import (
-	"encoding/base64"
-	"encoding/json"
-
+	"github.com/google/go-sev-guest/abi"
 	"github.com/veraison/corim/comid"
-	"github.com/veraison/corim/corim"
 	"github.com/veraison/ear"
+	"github.com/veraison/ratsd-token/tokens"
 	"github.com/veraison/services/handler"
 	"github.com/veraison/services/vts/appraisal"
 )
 
-const (
-	schemeName       = "confido"
-	mediaType        = "application/vnd.confido.verification-input-v2+json"
-	payloadClaim     = "confido-payload-base64"
-	digestClaim      = "confido-request-sha256"
-	associationClaim = "confido-association"
-)
-
-// confidoScheme orchestrates typed Rust operations across VTS hooks. Extracted
-// claims remain untrusted; the native session enforces authenticated facts and
-// stage order. EAR carries the result assembled by the final appraisal stage.
-type confidoScheme struct {
-	pluginInfo
-	store *requestStore
+// scopedScheme delegates all evidence processing to a fresh upstream SNP scheme.
+// Its only facts extension projects authenticated report fields to the fixed model.
+type scopedScheme struct {
+	handler.ISchemeHandler
+	data     []byte
+	verified bool
 }
 
-var _ handler.ISchemeHandler = (*confidoScheme)(nil)
-
-func (*confidoScheme) GetSupportedVerificationMediaTypes() []string { return []string{mediaType} }
-func (*confidoScheme) GetSupportedProvisioningMediaTypes() []string { return nil }
-func (*confidoScheme) ValidateCorim(*corim.UnsignedCorim) (*handler.ValidateCorimResponse, error) {
-	return nil, handler.ErrUnsupported
+func (s *scopedScheme) GetTrustAnchorIDs(e *appraisal.Evidence) (ids []*comid.Environment, err error) {
+	// Upstream derives a selector by indexing the evidence certificate's subject
+	// organization. Malformed evidence must not crash a native embedding.
+	defer func() {
+		if recover() != nil {
+			ids = nil
+			err = handler.BadEvidence("invalid SNP evidence")
+		}
+	}()
+	var tsm tokens.TSMReport
+	if tsm.FromJSON(e.Data) != nil || len(tsm.OutBlob) != abi.ReportSize {
+		return nil, handler.BadEvidence("invalid SNP report shape")
+	}
+	return s.ISchemeHandler.GetTrustAnchorIDs(e)
 }
-
-func (s *confidoScheme) GetTrustAnchorIDs(e *appraisal.Evidence) ([]*comid.Environment, error) {
-	r, err := s.store.fromEvidence(e)
-	if err != nil {
-		return nil, err
-	}
-	return []*comid.Environment{r.env}, nil
-}
-func (s *confidoScheme) ExtractClaims(e *appraisal.Evidence, anchors []*comid.KeyTriple) (map[string]any, error) {
-	r, err := s.store.fromEvidence(e)
-	if err != nil {
-		return nil, err
-	}
-	if len(anchors) != 1 || anchors[0] != r.anchor {
-		return nil, internal()
-	}
-	extracted, err := stageCall(r.ctx, r.handle, 2, nil)
-	if err != nil {
-		return nil, err
-	}
-	var facts map[string]any
-	if json.Unmarshal(extracted, &facts) != nil {
-		return nil, internal()
-	}
-	return map[string]any{associationClaim: r.id, "evidence": facts}, nil
-}
-func (s *confidoScheme) fromClaims(claims map[string]any) (*admittedRequest, error) {
-	id, ok := claims[associationClaim].(string)
-	if !ok || len(claims) != 2 {
-		return nil, internal()
-	}
-	return s.store.get(id)
-}
-func (s *confidoScheme) GetReferenceValueIDs(anchors []*comid.KeyTriple, claims map[string]any) ([]*comid.Environment, error) {
-	r, err := s.fromClaims(claims)
-	if err != nil {
-		return nil, err
-	}
-	if len(anchors) != 1 || anchors[0] != r.anchor {
-		return nil, internal()
-	}
-	return []*comid.Environment{r.env}, nil
-}
-func (s *confidoScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, anchors []*comid.KeyTriple, references []*comid.ValueTriple) error {
-	r, err := s.store.fromEvidence(e)
-	if err != nil {
+func (s *scopedScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, a []*comid.KeyTriple, v []*comid.ValueTriple) error {
+	if err := s.ISchemeHandler.ValidateEvidenceIntegrity(e, a, v); err != nil {
 		return err
 	}
-	if len(anchors) != 1 || anchors[0] != r.anchor || len(references) != 1 || references[0] != r.reference {
-		return internal()
-	}
-	// Actual material returned by lookup is consumed by the SNP stages.
-	selected, err := s.store.selectedAnchors(r, anchors)
-	if err != nil {
-		return err
-	}
-	material, err := json.Marshal(selected)
-	if err != nil {
-		return internal()
-	}
-	if _, err = stageCall(r.ctx, r.handle, 3, material); err != nil {
-		return err
-	}
-	if _, err = stageCall(r.ctx, r.handle, 4, nil); err != nil {
-		return err
-	}
-	_, err = stageCall(r.ctx, r.handle, 5, nil)
-	return err
+	s.verified = true
+	return nil
 }
-
-func (s *confidoScheme) AppraiseClaims(claims map[string]any, references []*comid.ValueTriple) (*ear.AttestationResult, error) {
-	r, err := s.fromClaims(claims)
-	if err != nil {
-		return nil, err
-	}
-	if len(references) != 1 || references[0] != r.reference {
+func (s *scopedScheme) AppraiseClaims(claims map[string]any, refs []*comid.ValueTriple) (*ear.AttestationResult, error) {
+	if !s.verified {
 		return nil, internal()
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.result != nil {
+	result, err := s.ISchemeHandler.AppraiseClaims(claims, refs)
+	if err != nil {
+		return nil, err
+	}
+	var tsm tokens.TSMReport
+	if tsm.FromJSON(s.data) != nil {
 		return nil, internal()
 	}
-	reference, err := s.store.selectedReference(r, references)
+	report, err := abi.ReportToProto(tsm.OutBlob)
 	if err != nil {
-		return nil, err
+		return nil, internal()
 	}
-	r.result, err = stageCall(r.ctx, r.handle, 6, reference)
+	policy, err := abi.ParseSnpPolicy(report.Policy)
 	if err != nil {
-		return nil, err
+		return nil, handler.BadEvidence("invalid signed policy")
 	}
-	result := ear.NewAttestationResult(schemeName, "confido-hosted-v1", "JAN DIGITRUST")
-	// Leave the EAR vector unasserted. Only the enclosed Confido payload is
-	// authoritative; projecting its checks to AR4SI would add new semantics.
-	annotations := map[string]any{payloadClaim: base64.StdEncoding.EncodeToString(r.result), digestClaim: r.digest, associationClaim: r.id}
-	result.Submods[schemeName].VeraisonAnnotatedEvidence = &annotations
+	claims["confido_authenticated_v1"] = map[string]any{"verified": true, "guest_svn": report.GuestSvn, "vmpl": report.Vmpl, "debug": policy.Debug, "migration": policy.MigrateMA}
+	// Both references share the original extracted map; OPA sees this extension
+	// only after VTS has successfully completed signature and nonce verification.
 	return result, nil
 }

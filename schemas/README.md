@@ -21,6 +21,12 @@ The experimental Rust-only signed session-binding fixture has a separate
 [wire and adapter contract](../docs/session-binding.md). It does not use these
 SNP invocation/result/archive schemas or extend their assurance scope.
 
+The experimental [native Veraison API](../hosted/veraison/README.md#native-api-and-migration)
+has its own request-v3/admission-v1 contract and returns signed native EAR. Its
+`snp-platform-challenge/1` context is separate from the portable HCL profile and
+the result-v2 schema in this catalog. See its [capability manifest](../hosted/veraison/capabilities.json)
+for supported links and gaps; portable package versions do not select this API.
+
 ## Version and trust boundaries
 
 Package versions are recorded in the owning Cargo manifests and the

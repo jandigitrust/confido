@@ -20,7 +20,7 @@ is an earlier generation with a separate platform enrollment; the
 | [Migration to 0.2](migration-0.2.md) | Caller API changes, archive conversion and result semantics. |
 | [SDK layout](sdk-layout.md) | One SDK per runtime, Rust package boundaries and browser capability limits. |
 | [Verifier invocation](verifier-invocation.md) | Canonical bounded requests, typed errors, support metadata and adapter migration. |
-| [Veraison hosted backend](../hosted/veraison/README.md) | Optional VTS/custom-scheme execution, scoped material, bridge and compatibility checks. |
+| [Veraison hosted backend](../hosted/veraison/README.md) | Experimental native SNP, CoRIM-store, OPA and signed EAR; versioned API and C library. |
 | [Session binding](session-binding.md) | Experimental portable Rust fixture verification, TLS 1.3 contract and application-owned adapters. |
 | [GENXT synchronization](upstream-sync.md) | Source branch, automatic fast-forwards, credential rotation and release boundaries. |
 | [Revision plan](revision-0.2.md) | Current scope, component boundaries and Attestor extraction checkpoint. |

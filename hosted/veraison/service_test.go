@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/lestrrat-go/jwx/v3/jwk"
+	"github.com/veraison/ear"
+	"github.com/veraison/services/vts/earsigner"
 )
 
 // TestInstalledService builds and runs the actual executable outside the source
@@ -52,10 +54,11 @@ func TestInstalledService(t *testing.T) {
 		t.Fatal("test EAR serialization failed")
 	}
 	files := map[string][]byte{
-		"server.crt":    pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: serverCertificate.Certificate[0]}),
-		"server.key":    pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: serverKey}),
-		"client-ca.crt": pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: clientCertificate.Certificate[0]}),
-		"ear.jwk":       earBytes,
+		"server.crt":     pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: serverCertificate.Certificate[0]}),
+		"server.key":     pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: serverKey}),
+		"client-ca.crt":  pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: clientCertificate.Certificate[0]}),
+		"ear.jwk":        earBytes,
+		"admission.json": configFixture(t, 0),
 	}
 	for name, data := range files {
 		if os.WriteFile(filepath.Join(directory, name), data, 0600) != nil {
@@ -70,7 +73,8 @@ func TestInstalledService(t *testing.T) {
 	_ = listener.Close()
 	command := exec.Command(binary, "-listen", address,
 		"-tls-cert", filepath.Join(directory, "server.crt"), "-tls-key", filepath.Join(directory, "server.key"),
-		"-client-ca", filepath.Join(directory, "client-ca.crt"), "-ear-key", filepath.Join(directory, "ear.jwk"))
+		"-client-ca", filepath.Join(directory, "client-ca.crt"), "-ear-key", filepath.Join(directory, "ear.jwk"), "-config", filepath.Join(directory, "admission.json"))
+	command.Dir = directory
 	command.Env = append(os.Environ(), "PATH=/no-worker-executables")
 	if command.Start() != nil {
 		t.Fatal("installed service start failed")
@@ -78,17 +82,25 @@ func TestInstalledService(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- command.Wait() }()
 	t.Cleanup(func() { _ = command.Process.Kill() })
-	want, err := oracle(t).invoke(t.Context(), "verify", fixture(t))
+	signer := &earsigner.JWT{}
+	if signer.Init(earsigner.Cfg{Alg: "EdDSA"}, earBytes) != nil {
+		t.Fatal("signer")
+	}
+	engine, err := New(signer, configFixture(t, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer engine.Close()
+	request := encode(requestFixture(t, engine))
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		response, err := client.Post("https://"+address+"/v2/verify", "application/json", bytes.NewReader(fixture(t)))
+		response, err := client.Post("https://"+address+"/v3/appraise", "application/json", bytes.NewReader(request))
 		if err == nil {
-			body, readErr := io.ReadAll(io.LimitReader(response.Body, maxPayload+1))
+			body, readErr := io.ReadAll(io.LimitReader(response.Body, MaxBundle+1))
 			_ = response.Body.Close()
-			if response.StatusCode != 200 || readErr != nil || !bytes.Equal(body, want) {
+			var result ear.AttestationResult
+			alg, pub, _ := signer.GetEARSigningPublicKey()
+			if response.StatusCode != 200 || readErr != nil || result.Verify(body, alg, pub) != nil || *result.Submods["SEVSNP"].Status != ear.TrustTierAffirming {
 				t.Fatal("installed service changed the appraisal")
 			}
 			break

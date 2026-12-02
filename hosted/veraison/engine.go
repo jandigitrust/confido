@@ -4,149 +4,258 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"errors"
+	"encoding/json"
+	"fmt"
+	"maps"
 	"net"
-	"strconv"
+	"sync"
 
+	"github.com/google/uuid"
 	"github.com/spf13/viper"
+	"github.com/veraison/corim/comid"
+	"github.com/veraison/corim/corim"
 	"github.com/veraison/ear"
 	"github.com/veraison/services/handler"
 	"github.com/veraison/services/kvstore"
+	"github.com/veraison/services/plugin"
 	"github.com/veraison/services/policy"
 	"github.com/veraison/services/proto"
+	"github.com/veraison/services/scheme/sevsnp"
+	store "github.com/veraison/services/store-plugin/corim-store"
 	"github.com/veraison/services/vts/earsigner"
 	"github.com/veraison/services/vts/policymanager"
 	"github.com/veraison/services/vts/trustedservices"
 	"go.uber.org/zap"
 )
 
-// Engine owns an isolated VTS with only the Confido scheme and request store.
-// Calls may run concurrently; each has its own admission and immutable inputs.
+// Engine owns immutable admitted material and model, and drains work on Close.
+// Stores and policy selections are independently initialized per engine.
 type Engine struct {
-	vts    *trustedservices.GRPC
-	store  *requestStore
-	signer earsigner.IEarSigner
+	mu             sync.RWMutex
+	closed         bool
+	signer         earsigner.IEarSigner
+	material       *store.Store
+	policies       *policymanager.PolicyManager
+	materialSHA256 string
+	modelSHA256    string
 }
 
-// New constructs the real upstream VTS pipeline. The supplied signer must be
-// initialized and safe for concurrent use (the supported service uses JWT).
-func New(signer earsigner.IEarSigner) (*Engine, error) {
+func modelRules(min uint32) string {
+	return fmt.Sprintf(`package policy
+configuration = APPROVED_CONFIG {
+ evidence.confido_authenticated_v1.verified == true
+ evidence.confido_authenticated_v1.guest_svn >= %d
+ evidence.confido_authenticated_v1.vmpl == 0
+ evidence.confido_authenticated_v1.debug == false
+ evidence.confido_authenticated_v1.migration == false
+} else = UNSUPPORTABLE_CONFIG
+added_claims = {"model": "snp-baseline/1", "minimum_guest_svn": %d}
+`, min, min)
+}
+
+// New admits only independently approved unsigned CoRIM. Signed third-party
+// manifests are rejected: parsing or insertion does not authenticate a publisher.
+func New(signer earsigner.IEarSigner, raw []byte) (*Engine, error) {
+	var cfg Configuration
+	if err := decode(raw, &cfg); err != nil {
+		return nil, err
+	}
+	if cfg.SchemaVersion != 1 || cfg.Model.ID != ModelID || cfg.Model.MinimumGuestSVN == nil || len(cfg.CoRIM) == 0 {
+		return nil, fail("invalid_policy")
+	}
+	// This invokes the SNP profile's registered CoMID triple validators;
+	// SchemeImplementationWrapper.ValidateCorim is a no-op for this scheme.
+	rim, err := corim.UnmarshalAndValidateUnsignedCorimFromCBOR(cfg.CoRIM)
+	if err != nil {
+		return nil, fail("invalid_policy")
+	}
+	if rim.Profile == nil || rim.Profile.String() != sevsnp.ProfileString {
+		return nil, fail("invalid_policy")
+	}
+	anchors, references := 0, 0
+	for _, tag := range rim.Tags {
+		if tag.Number != corim.ComidTag {
+			return nil, fail("invalid_policy")
+		}
+		var cm comid.Comid
+		if cm.FromCBOR(tag.Content) != nil {
+			return nil, fail("invalid_policy")
+		}
+		if cm.Triples.AttestVerifKeys != nil {
+			anchors += len(*cm.Triples.AttestVerifKeys)
+		}
+		if cm.Triples.ReferenceValues != nil {
+			references += len(cm.Triples.ReferenceValues.Values)
+			for _, ref := range cm.Triples.ReferenceValues.Values {
+				launchMeasurement := false
+				for _, measurement := range ref.Measurements.Values {
+					if measurement.Key != nil {
+						key, err := measurement.Key.GetKeyUint()
+						if err == nil && key == 641 && measurement.Val.Digests != nil && len(*measurement.Val.Digests) > 0 {
+							launchMeasurement = true
+						}
+					}
+				}
+				if !launchMeasurement {
+					return nil, fail("invalid_policy")
+				}
+			}
+		}
+	}
+	if anchors == 0 || references == 0 {
+		return nil, fail("invalid_policy")
+	}
 	if signer == nil {
 		return nil, internal()
 	}
-	alg, publicKey, err := signer.GetEARSigningPublicKey()
+	alg, key, err := signer.GetEARSigningPublicKey()
 	if err != nil {
 		return nil, internal()
 	}
-	probe := ear.NewAttestationResult(schemeName, "confido-hosted-v1", "JAN DIGITRUST")
+	probe := ear.NewAttestationResult("SEVSNP", "confido-native-v3", "Confido")
 	signed, err := signer.Sign(*probe)
-	if err != nil || probe.Verify(signed, alg, publicKey) != nil {
+	if err != nil || probe.Verify(signed, alg, key) != nil {
 		return nil, internal()
 	}
-	store := newStore()
-	scheme := &confidoScheme{pluginInfo: pluginInfo{name: "confido-scheme"}, store: store}
-	// VTS logs whole appraisals at Info and claims at Debug. Suppress those
-	// internal logs; host applications may record safe categories separately.
+	st := store.NewStore()
+	params := plugin.NewParameters().SetString("dbms", "sqlite").SetString("dsn", "file:confido-"+uuid.NewString()+"?mode=memory&cache=shared")
+	if err := st.Init(params); err != nil {
+		return nil, internal()
+	}
+	if err := st.Store.Init(); err != nil {
+		st.Fini()
+		return nil, internal()
+	}
+	if err := st.AddCorimBytes(cfg.CoRIM, "native/SEVSNP", true); err != nil {
+		st.Fini()
+		return nil, fail("invalid_policy")
+	}
 	logger := zap.NewNop().Sugar()
 	memory := &kvstore.Memory{}
 	if err := memory.Init(viper.New(), logger); err != nil {
+		st.Fini()
 		return nil, internal()
 	}
-	// This private, empty policy store has no operator/configuration ingress.
-	// VTS still executes PolicyManager.Evaluate; no additional OPA rule can
-	// override the caller-selected Rust policy or rewrite the EAR payload.
-	policies, err := policymanager.New(viper.New(), &policy.Store{KVStore: memory, Logger: logger}, logger)
+	ps := &policy.Store{KVStore: memory, Logger: logger}
+	pm, err := policymanager.New(viper.New(), ps, logger)
 	if err != nil {
+		st.Fini()
 		return nil, internal()
 	}
-	vts := trustedservices.NewGRPC(
-		registry[handler.ISchemeHandler]{value: scheme},
-		registry[handler.IEndorsementStorePlugin]{value: store},
-		policies, signer, nil, []string{store.GetName()}, logger,
-	).(*trustedservices.GRPC)
-	// This upstream revision rejects port 0 in its configuration validator.
-	// Ask the OS for a free loopback port, then let VTS bind it during Init.
-	// A competing bind causes a startup failure, never a fallback appraiser.
-	probeListener, err := net.Listen("tcp", "127.0.0.1:0")
+	rules := modelRules(*cfg.Model.MinimumGuestSVN)
+	if err := pm.Agent.Validate(context.Background(), rules); err != nil {
+		st.Fini()
+		return nil, internal()
+	}
+	pol, err := ps.Add(policy.PolicyKey{TenantId: "native", Scheme: "SEVSNP", Name: "opa"}, ModelID, "opa", rules)
 	if err != nil {
+		st.Fini()
 		return nil, internal()
 	}
-	address := probeListener.Addr().String()
-	if err := probeListener.Close(); err != nil {
+	if err := ps.Activate(pol.StoreKey, pol.UUID); err != nil {
+		st.Fini()
 		return nil, internal()
 	}
-	cfg := viper.New()
-	cfg.Set("server-addr", address)
-	cfg.Set("listen-addr", address)
-	cfg.Set("tls", false)
-	if err := vts.Init(cfg); err != nil {
-		return nil, internal()
-	}
-	// Upstream Init also opens a gRPC listener. This embedding invokes the
-	// same GetAttestation implementation in-process, so never serves it.
-	if err := vts.Socket.Close(); err != nil {
-		_ = vts.Close()
-		return nil, internal()
-	}
-	return &Engine{vts: vts, store: store, signer: signer}, nil
+	return &Engine{signer: signer, material: st, policies: pm, materialSHA256: digest(cfg.CoRIM), modelSHA256: digest([]byte(rules))}, nil
 }
 
-// Close releases the VTS. The caller first stops accepting and drains requests.
-func (e *Engine) Close() error { return e.vts.Close() }
-
-// ValidateConfiguration retains prepared-configuration-v1's early checks,
-// without provisioning material, caching a verdict or appraising evidence.
-func (e *Engine) ValidateConfiguration(ctx context.Context, config []byte) error {
-	_, err := stageCall(ctx, 0, 8, config)
-	return err
+// Close drains current invocations and releases the independently owned store.
+func (e *Engine) Close() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return nil
+	}
+	e.closed = true
+	return e.material.Fini()
 }
 
-// Verify accepts invocation-v2 and returns the unchanged serialized Confido
-// result, including completed negative appraisals. No fallback backend exists.
-func (e *Engine) Verify(ctx context.Context, input []byte) ([]byte, error) {
-	if len(input) > MaxBundle {
-		return nil, &Failure{Kind: "resource_limit"}
-	}
-	input = bytes.Clone(input)
-	native, err := stageCall(ctx, 0, 1, input)
-	if err != nil {
-		return nil, err
-	}
-	handle, err := strconv.ParseUint(string(native), 10, 64)
-	if err != nil {
-		return nil, internal()
-	}
-	defer stageCall(context.Background(), handle, 7, nil)
-	r, err := e.store.admit(ctx, input)
-	if err != nil {
-		return nil, err
-	}
-	r.handle = handle
-	defer e.store.remove(r.id)
-	response, err := e.vts.GetAttestation(ctx, &proto.AttestationToken{
-		TenantId: r.id, Data: r.input, MediaType: mediaType, Nonce: r.env.Instance.Bytes(),
-	})
-	if err != nil {
-		var failure *Failure
-		if errors.As(err, &failure) {
-			return nil, failure
+// associationSigner adds only diagnostic provenance and context, for positive
+// and handled-negative outcomes alike. VTS remains the sole verdict/finalizer.
+type associationSigner struct {
+	earsigner.IEarSigner
+	association map[string]any
+}
+
+func (s associationSigner) Sign(result ear.AttestationResult) ([]byte, error) {
+	for _, app := range result.Submods {
+		if app.VeraisonAnnotatedEvidence == nil {
+			m := map[string]any{}
+			app.VeraisonAnnotatedEvidence = &m
 		}
+		// Keep the expected association independent of objects handed to the
+		// signer, so an accidental in-place mutation is detected after signing.
+		(*app.VeraisonAnnotatedEvidence)["confido-native-v3"] = maps.Clone(s.association)
+	}
+	return s.IEarSigner.Sign(result)
+}
+
+// Verify returns the original signed EAR, never a legacy payload projection.
+func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err error) {
+	defer func() {
+		if recover() != nil {
+			output = nil
+			err = internal()
+		}
+	}()
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.closed {
 		return nil, internal()
 	}
-	if ctx.Err() != nil || response == nil {
+	if len(raw) > MaxBundle {
+		return nil, fail("resource_limit")
+	}
+	raw = bytes.Clone(raw)
+	var request Request
+	if err := decode(raw, &request); err != nil {
+		return nil, err
+	}
+	if request.SchemaVersion != 3 {
+		return nil, fail("unsupported_version")
+	}
+	if request.Context != Context {
+		return nil, fail("unsupported_profile")
+	}
+	if len(request.Nonce) != 64 || len(request.Evidence) == 0 {
+		return nil, fail("invalid_context")
+	}
+	if request.MaterialSHA256 != e.materialSHA256 || request.ModelSHA256 != e.modelSHA256 {
+		return nil, fail("invalid_policy")
+	}
+	// Stock PolicyManager deliberately permits absence. This native context does
+	// not: require the exact admitted active policy before starting appraisal.
+	pol, err := e.policies.Store.GetActive(policy.PolicyKey{TenantId: "native", Scheme: "SEVSNP", Name: "opa"})
+	if err != nil || digest([]byte(pol.Rules)) != e.modelSHA256 {
 		return nil, internal()
 	}
-	payload, err := e.unwrap(response.Result, r)
 	if ctx.Err() != nil {
 		return nil, internal()
 	}
-	return payload, err
-}
-
-// unwrap reads only the signed, finalized EAR. The unsigned protobuf claims or
-// cached Rust result cannot stand in for a missing/error/finalization response.
-func (e *Engine) unwrap(signed []byte, r *admittedRequest) ([]byte, error) {
-	if len(signed) > 2*maxBridgeReply {
+	base := handler.MustNewSchemeImplementationWrapper(sevsnp.Descriptor, sevsnp.NewImplementation())
+	scheme := &scopedScheme{ISchemeHandler: base, data: request.Evidence}
+	association := map[string]any{"context": Context, "request_sha256": digest(raw), "evidence_sha256": digest(request.Evidence), "material_sha256": e.materialSHA256, "model_sha256": e.modelSHA256}
+	signer := associationSigner{e.signer, association}
+	vts := trustedservices.NewGRPC(registry[handler.ISchemeHandler]{scheme}, registry[handler.IEndorsementStorePlugin]{e.material}, e.policies, signer, nil, []string{e.material.GetName()}, zap.NewNop().Sugar()).(*trustedservices.GRPC)
+	// Pinned VTS exposes store initialization only through Init, which requires
+	// a real dialstring. Its temporary listener is never served.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, internal()
+	}
+	address := listener.Addr().String()
+	_ = listener.Close()
+	config := viper.New()
+	config.Set("server-addr", address)
+	config.Set("listen-addr", address)
+	config.Set("tls", false)
+	if vts.Init(config) != nil {
+		return nil, internal()
+	}
+	_ = vts.Socket.Close()
+	defer vts.Server.Stop()
+	response, err := vts.GetAttestation(ctx, &proto.AttestationToken{TenantId: "native", Data: request.Evidence, MediaType: sevsnp.EvidenceMediaTypeTSMJson, Nonce: request.Nonce})
+	if err != nil || response == nil || ctx.Err() != nil {
 		return nil, internal()
 	}
 	alg, key, err := e.signer.GetEARSigningPublicKey()
@@ -154,33 +263,29 @@ func (e *Engine) unwrap(signed []byte, r *admittedRequest) ([]byte, error) {
 		return nil, internal()
 	}
 	var result ear.AttestationResult
-	if err := result.Verify(signed, alg, key); err != nil {
+	if result.Verify(response.Result, alg, key) != nil {
 		return nil, internal()
 	}
-	expectedNonce := base64.URLEncoding.EncodeToString(r.env.Instance.Bytes())
-	if result.Nonce == nil || *result.Nonce != expectedNonce || len(result.Submods) != 1 {
+	if result.Nonce == nil || *result.Nonce != base64.URLEncoding.EncodeToString(request.Nonce) {
 		return nil, internal()
 	}
-	submod := result.Submods[schemeName]
-	if submod == nil || submod.VeraisonAnnotatedEvidence == nil {
+	if len(result.Submods) != 1 || result.Submods["SEVSNP"] == nil {
 		return nil, internal()
 	}
-	claims := *submod.VeraisonAnnotatedEvidence
-	if claims[associationClaim] != r.id || claims[digestClaim] != r.digest {
-		return nil, internal()
+	for _, app := range result.Submods {
+		if app.VeraisonAnnotatedEvidence == nil {
+			return nil, internal()
+		}
+		got, _ := json.Marshal((*app.VeraisonAnnotatedEvidence)["confido-native-v3"])
+		want, _ := json.Marshal(association)
+		if !bytes.Equal(got, want) {
+			return nil, internal()
+		}
 	}
-	encoded, ok := claims[payloadClaim].(string)
-	if !ok || len(encoded) > maxBridgeReply {
-		return nil, internal()
-	}
-	payload, err := base64.StdEncoding.Strict().DecodeString(encoded)
-	if err != nil {
-		return nil, internal()
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.result == nil || !bytes.Equal(payload, r.result) {
-		return nil, internal()
-	}
-	return payload, nil
+	return response.Result, nil
+}
+
+// Selection returns immutable admitted selection metadata for an independent caller.
+func (e *Engine) Selection() map[string]any {
+	return map[string]any{"context": Context, "material_sha256": e.materialSHA256, "model_sha256": e.modelSHA256, "model_id": ModelID}
 }

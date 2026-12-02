@@ -9,8 +9,6 @@ jobs:
   veraison:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
-    env:
-      RUSTUP_TOOLCHAIN: '1.98.0'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -20,16 +18,15 @@ jobs:
         with:
           go-version-file: hosted/veraison/go.mod
           cache-dependency-path: hosted/veraison/go.sum
-      - name: Hosted baseline and VTS boundary regressions
+      - name: Native SNP, policy, EAR and installed artifact checks
         run: |
-          rustup toolchain install 1.98.0 --profile minimal
-          python3 hosted/veraison/check.py --report .artifacts/veraison-compatibility.json
-      - name: Retain compatibility metadata
+          python3 hosted/veraison/check.py --report .artifacts/veraison-native.json
+      - name: Retain native verification metadata
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: veraison-compatibility
-          path: .artifacts/veraison-compatibility.json
+          name: veraison-native
+          path: .artifacts/veraison-native.json
           include-hidden-files: true
           if-no-files-found: warn
   portable:

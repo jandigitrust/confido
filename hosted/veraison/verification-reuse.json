@@ -1,0 +1,120 @@
+{
+  "veraison": "9648cd9649df6283ad7eba3fbde11960620d2aac",
+  "sources_sha256": "0bbe38680e205166f4d8b19a67ce27edff451359d68651ee785290cd870b94e1",
+  "go": "go version go1.26.11 linux/amd64",
+  "passed": [
+    "TestSignatureAndShape/signature",
+    "TestSignatureAndShape/short_report",
+    "TestSignatureAndShape/missing_collateral",
+    "TestSignatureAndShape",
+    "TestNativeMaterialQueries/wrong_anchor",
+    "TestNativeMaterialQueries/wrong_subject",
+    "TestNativeMaterialQueries/wrong_reference",
+    "TestNativeMaterialQueries/missing_reference",
+    "TestNativeMaterialQueries/expired",
+    "TestNativeMaterialQueries/not_yet_valid",
+    "TestNativeMaterialQueries",
+    "TestMaterialAdmissionAndServiceFailure",
+    "TestPolicyEngineFailure",
+    "TestResultAssociationAndSignerFailures/failure",
+    "TestResultAssociationAndSignerFailures/signature",
+    "TestResultAssociationAndSignerFailures/nonce",
+    "TestResultAssociationAndSignerFailures/association",
+    "TestResultAssociationAndSignerFailures/material_hash",
+    "TestResultAssociationAndSignerFailures/child",
+    "TestResultAssociationAndSignerFailures",
+    "TestConcurrentMaterialIsolation",
+    "TestBadSignerAdmissionAndClosedEngine",
+    "TestRegisteredProfileAdmission/bad-ta-no-vendor",
+    "TestRegisteredProfileAdmission/bad-ta-no-model",
+    "TestRegisteredProfileAdmission/bad-refval-no-key",
+    "TestRegisteredProfileAdmission/bad-refval-key",
+    "TestRegisteredProfileAdmission",
+    "TestRealSNP",
+    "TestPolicyAndIsolation",
+    "TestUnsupportedContexts",
+    "TestModelRestrictions/guest_svn",
+    "TestModelRestrictions/vmpl",
+    "TestModelRestrictions/debug",
+    "TestModelRestrictions/migration",
+    "TestModelRestrictions/verified",
+    "TestModelRestrictions/missing_debug",
+    "TestModelRestrictions/missing_migration",
+    "TestModelRestrictions",
+    "TestHTTPContract",
+    "TestHTTPBodyReadDeadline",
+    "TestInstalledLibrary",
+    "TestInstalledService"
+  ],
+  "failed": [],
+  "exit_code": 0,
+  "live_hardware_tested": false,
+  "legacy_equality_required": false,
+  "advisory_scan": {
+    "scanner": "govulncheck@v1.10.0",
+    "database": "https://vuln.go.dev",
+    "database_updated": "2026-11-24T15:56:00Z",
+    "reachable_findings": 0,
+    "imported_package_findings": 0,
+    "unreachable_module_findings": [
+      "GO-2026-5932: golang.org/x/crypto/openpgp, package not imported"
+    ]
+  },
+  "module_integrity": "go mod verify: all modules verified",
+  "fixtures": [
+    {
+      "upstream_path": "scheme/sevsnp/test/corim/corim-sevsnp-valid.cbor",
+      "sha256": "89ce8673d39b1e595ebfb2ceef0363b66019275fe2ed5988639c4ef3c18430e8"
+    },
+    {
+      "upstream_path": "scheme/sevsnp/test/evidence/sevsnp-tsm-report.json",
+      "sha256": "4cd75b26588f121a9f1c749ee8e2e9789924a1d62509b916f59c1fba4108a08a"
+    }
+  ],
+  "artifacts": [
+    {
+      "name": "confido-hosted",
+      "sha256": "e3d9d6eff056feb3370c31681423fd2f63306a0ed419eb3cc0838a6a94bed293",
+      "bytes": 63469312,
+      "dynamic_dependencies": [
+        "/lib64/ld-linux-x86-64.so.2",
+        "libc.so.6",
+        "linux-vdso.so.1"
+      ],
+      "rust_dynamic_symbols": 0
+    },
+    {
+      "name": "libconfido.so",
+      "sha256": "bb8bfea52d5eab0ad512adeb7c04184941b842ad1b4572a024db6ea34c9f22a1",
+      "bytes": 66216784,
+      "dynamic_dependencies": [
+        "/lib64/ld-linux-x86-64.so.2",
+        "libc.so.6",
+        "linux-vdso.so.1"
+      ],
+      "rust_dynamic_symbols": 0,
+      "c_exports": [
+        "confido_abi_version",
+        "confido_v2_buffer_free",
+        "confido_v2_engine_close",
+        "confido_v2_engine_new",
+        "confido_v2_engine_selection",
+        "confido_v2_engine_verify",
+        "confido_v2_runtime_init"
+      ]
+    },
+    {
+      "name": "libconfido.h",
+      "sha256": "1b8e87c0a2b0f34ab2d06b47ae10595f78205ae8ad5a9b94ad0673a550d23ac7",
+      "bytes": 2516
+    }
+  ],
+  "platform": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "libc": [
+      "glibc",
+      "2.35"
+    ]
+  }
+}

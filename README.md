@@ -46,7 +46,7 @@ flowchart BT
 | [`bindings/python/`](bindings/python/README.md) | One `confido-client` wheel / `confido_client` import for offline and live work |
 | [`bindings/wasm/`](bindings/wasm/README.md) | One browser SDK: WASM verifier with JavaScript offline and live APIs |
 | [`extension/`](extension/README.md) | Local WASM worker, policy import, archive replay, permitted live retrieval |
-| [`hosted/`](hosted/veraison/README.md) | Optional native Veraison VTS backend preserving the existing invocation and result contract |
+| [`hosted/`](hosted/veraison/README.md) | Experimental native Veraison SNP appraisal with a versioned signed EAR contract |
 
 The native client library can authenticate the observed HTTPS peer against the
 certificate in a verified live result. Its Python wheel embeds the verifier;

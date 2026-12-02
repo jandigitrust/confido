@@ -1,4 +1,4 @@
-// confido-hosted serves the compatibility API with mandatory client TLS auth.
+// confido-hosted serves native appraisal v3 with mandatory client TLS auth.
 package main
 
 import (
@@ -27,18 +27,22 @@ func main() {
 	}
 }
 
-// run validates operator configuration and drains bridge work on termination.
+// run validates operator configuration and drains engine work on termination.
 func run() error {
+	if hosted.QuietUpstreamLogging() != nil {
+		return fmt.Errorf("logging initialization failed")
+	}
 	listen := flag.String("listen", "127.0.0.1:8443", "HTTPS listen address")
 	cert := flag.String("tls-cert", "", "server certificate file")
 	key := flag.String("tls-key", "", "server private key file")
 	clientCA := flag.String("client-ca", "", "CA file authorizing service clients")
-	earKey := flag.String("ear-key", "", "private JWK for internal EAR signing (EdDSA)")
+	admission := flag.String("config", "", "operator-approved native admission configuration")
+	earKey := flag.String("ear-key", "", "private JWK for EAR signing (EdDSA)")
 	concurrency := flag.Int("max-concurrent", 4, "maximum in-flight operations")
 	timeout := flag.Duration("timeout", 30*time.Second, "overall request deadline")
 	flag.Parse()
-	if *cert == "" || *key == "" || *clientCA == "" || *earKey == "" || *timeout <= 0 {
-		return fmt.Errorf("TLS certificate/key, client CA, EAR key and positive timeout are required")
+	if *cert == "" || *key == "" || *clientCA == "" || *earKey == "" || *admission == "" || *timeout <= 0 {
+		return fmt.Errorf("TLS certificate/key, client CA, EAR key, config and positive timeout are required")
 	}
 	caBytes, err := os.ReadFile(*clientCA)
 	if err != nil {
@@ -56,7 +60,11 @@ func run() error {
 	if err := signer.Init(earsigner.Cfg{Alg: "EdDSA"}, signingKey); err != nil {
 		return fmt.Errorf("invalid EAR signing key")
 	}
-	engine, err := hosted.New(signer)
+	configBytes, err := os.ReadFile(*admission)
+	if err != nil || len(configBytes) > hosted.MaxBundle {
+		return fmt.Errorf("invalid native admission configuration")
+	}
+	engine, err := hosted.New(signer, configBytes)
 	if err != nil {
 		return err
 	}
