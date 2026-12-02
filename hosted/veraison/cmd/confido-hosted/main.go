@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -64,7 +64,7 @@ func run() error {
 	if err != nil || len(configBytes) > hosted.MaxBundle {
 		return fmt.Errorf("invalid native admission configuration")
 	}
-	engine, err := hosted.New(signer, configBytes)
+	engine, err := hosted.NewWithLogger(signer, configBytes, slog.Default())
 	if err != nil {
 		return err
 	}
@@ -79,8 +79,7 @@ func run() error {
 		Addr: *listen, Handler: handler,
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS13, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: pool},
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: *timeout, WriteTimeout: *timeout + time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192,
-		ErrorLog:    log.New(io.Discard, "", 0),
-		BaseContext: func(net.Listener) context.Context { return ctx },
+		ErrorLog: log.New(io.Discard, "", 0),
 	}
 	shutdown := make(chan struct{})
 	go func() {

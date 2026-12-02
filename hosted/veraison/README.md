@@ -240,3 +240,24 @@ contract classifications, not claims that legacy cases were rerun:
 | Native finalized signed EAR replaces private result carrier | Intentional result contract change | Verify native signature, vector, nonce and scoped associations; result-v2 parsing is incompatible. |
 | Current clock replaces caller replay time | Intentional profile change | Historical appraisal is unsupported. |
 | Portable offline verifier preserved | Isolated legacy behavior | No shared-code migration or automatic fallback; no portable requalification claim. |
+
+## Importing the Go engine from another module
+
+Go applies replace directives from the consumer's main module. Prepare the
+verified upstream checkout before resolving this module, then supply both local
+replacements in the embedding application's go.mod. For a Confido checkout at
+/path/to/confido, run from that application's module directory.
+
+```sh
+python3 /path/to/confido/hosted/veraison/prepare.py
+go mod edit -replace github.com/jandigitrust/confido/hosted/veraison=/path/to/confido/hosted/veraison
+go mod edit -replace github.com/veraison/services=/path/to/confido/hosted/veraison/.deps/services
+go mod tidy
+go build ./...
+```
+
+The application must call QuietUpstreamLogging before creating engines. New
+rejects construction until that initialization succeeds. NewWithLogger accepts
+an application-owned slog logger and emits fixed invocation categories. The
+service configures this logger by default. Signal handling stops admissions
+and drains active HTTP requests before releasing their engine.

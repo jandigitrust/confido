@@ -104,6 +104,10 @@ func (h *HTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, status, err)
 		return
 	}
+	if ctx.Err() != nil {
+		writeFailure(w, http.StatusGatewayTimeout, internal())
+		return
+	}
 	w.Header().Set("Content-Type", "application/ear+jwt")
 	w.WriteHeader(200)
 	_, _ = w.Write(result)

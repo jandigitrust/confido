@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net"
 	"sync"
@@ -31,6 +33,7 @@ import (
 // Engine owns immutable admitted material and model, and drains work on Close.
 // Stores and policy selections are independently initialized per engine.
 type Engine struct {
+	diagnostics    *slog.Logger
 	mu             sync.RWMutex
 	closed         bool
 	signer         earsigner.IEarSigner
@@ -56,6 +59,16 @@ added_claims = {"model": "snp-baseline/1", "minimum_guest_svn": %d}
 // New admits only independently approved unsigned CoRIM. Signed third-party
 // manifests are rejected: parsing or insertion does not authenticate a publisher.
 func New(signer earsigner.IEarSigner, raw []byte) (*Engine, error) {
+	return NewWithLogger(signer, raw, nil)
+}
+
+// NewWithLogger admits an engine with an application-owned category-only logger.
+// QuietUpstreamLogging must complete before any engine can be created.
+func NewWithLogger(signer earsigner.IEarSigner, raw []byte, diagnostics *slog.Logger) (*Engine, error) {
+	if !loggingReady.Load() {
+		return nil, fail("not_initialized")
+	}
+
 	var cfg Configuration
 	if err := decode(raw, &cfg); err != nil {
 		return nil, err
@@ -156,7 +169,7 @@ func New(signer earsigner.IEarSigner, raw []byte) (*Engine, error) {
 		st.Fini()
 		return nil, internal()
 	}
-	return &Engine{signer: signer, material: st, policies: pm, materialSHA256: digest(cfg.CoRIM), modelSHA256: digest([]byte(rules))}, nil
+	return &Engine{diagnostics: diagnostics, signer: signer, material: st, policies: pm, materialSHA256: digest(cfg.CoRIM), modelSHA256: digest([]byte(rules))}, nil
 }
 
 // Close drains current invocations and releases the independently owned store.
@@ -196,6 +209,18 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 		if recover() != nil {
 			output = nil
 			err = internal()
+		}
+		if ctx.Err() != nil {
+			output = nil
+			err = internal()
+		}
+		if err != nil && e.diagnostics != nil {
+			kind := "internal"
+			var failure *Failure
+			if errors.As(err, &failure) {
+				kind = failure.Kind
+			}
+			e.diagnostics.Warn("appraisal invocation failed", "kind", kind)
 		}
 	}()
 	e.mu.RLock()
@@ -281,6 +306,9 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 		if !bytes.Equal(got, want) {
 			return nil, internal()
 		}
+	}
+	if ctx.Err() != nil {
+		return nil, internal()
 	}
 	return response.Result, nil
 }

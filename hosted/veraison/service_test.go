@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,8 +116,66 @@ func TestInstalledService(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	// Hold a request body after the server sends 100 Continue. SIGTERM must
+	// close the listener while preserving this already admitted request context.
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	pending, _ := http.NewRequest("POST", "https://"+address+"/v3/appraise", reader)
+	pending.Header.Set("Content-Type", "application/json")
+	pending.Header.Set("Expect", "100-continue")
+	admitted := make(chan struct{})
+	pending = pending.WithContext(httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{Got100Continue: func() { close(admitted) }}))
+	responseDone := make(chan error, 1)
+	go func() {
+		response, err := client.Do(pending)
+		if err != nil {
+			responseDone <- err
+			return
+		}
+		defer response.Body.Close()
+		raw, err := io.ReadAll(response.Body)
+		if err == nil && response.StatusCode != 200 {
+			err = internal()
+		}
+		alg, pub, _ := signer.GetEARSigningPublicKey()
+		var result ear.AttestationResult
+		if err == nil {
+			err = result.Verify(raw, alg, pub)
+		}
+		responseDone <- err
+	}()
+	select {
+	case <-admitted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("inflight request admission")
+	}
 	if command.Process.Signal(syscall.SIGTERM) != nil {
 		t.Fatal("installed service termination failed")
+	}
+	deadline = time.Now().Add(2 * time.Second)
+	for {
+		connection, err := net.DialTimeout("tcp", address, 100*time.Millisecond)
+		if err != nil {
+			break
+		}
+		connection.Close()
+		if time.Now().After(deadline) {
+			t.Fatal("shutdown listener stayed open")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := writer.Write(request); err != nil {
+		t.Fatal("draining body")
+	}
+	writer.Close()
+	select {
+	case err := <-responseDone:
+		if err != nil {
+			t.Fatal("shutdown cancelled admitted appraisal")
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("inflight appraisal did not drain")
 	}
 	select {
 	case err := <-done:
