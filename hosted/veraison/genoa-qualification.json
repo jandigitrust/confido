@@ -1,0 +1,389 @@
+{
+  "qualification": "attested-snapshot/2",
+  "producer_profile": "azure-hcl-rsa-sha256-boot-ima/2",
+  "model": "snapshot-baseline/2",
+  "confido_executable_source_commit": "8f248ca15793aa3ccfcb8114aaeec3e9b2b69144",
+  "confido_parent": "a92ce259faee08b4ebb879be26e1f61fb36bc86a",
+  "attestor_source": "75b1dd755ed5c18e7ddebb7915da09d43ce2a94b",
+  "evidence_source": "900d420b0928c4693e1143aa33a33ab670147e3c",
+  "original_collector_binary_sha256": "3eaa4a48032b460c71ef965cb6b92f752fc46d7b1c3eb70a5bf1125788c23cf4",
+  "kernel": "6.8.0-1071-azure-fde",
+  "registry_commit": "3fa7913d44a377806bd94126589be1feb362b6cb",
+  "stage_authority": "operator-approved GENXT manual one-use publisher and Genoa platform policy",
+  "historical_acceptance_sha256": "6facc8a8d091e858e925b25b45f128d440327d72d41d7b6697b210178ab227ef",
+  "historical_archive_sha256": "330d27102c47deba4807e2817a76255b6f44076d940106e0cb6d421b6e3d6a05",
+  "historical_inputs_sha256": {
+    "report": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8",
+    "amd_chain": "e6ecc853fa56d3170a624d40851f98a1036f974b50204ea69e6aec91d777aca3",
+    "vcek": "0d87d0431d711d5f735f13a805d639345d417e7714791a5ad9d822325aa30099",
+    "reference": "31d1655c424507116f1f39adbbab5d02b35524756fb7c95eb5fce4ca7672086b"
+  },
+  "policy_sha256": "7d3cf06255a691ecec351bfbeaa147317eb2de272a96969d437b051e8aceb3c1",
+  "admitted_canonical_manifest_sha256": "5633415aaefaea625689a2d116d1c928a84d030f00d2d36e6d7d2558c4545097",
+  "recorded": {
+    "wire": {
+      "wire_sha256": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8",
+      "original_snp_sha256": "cab0955af17b41975b259f206ed04649e3f45cca7b5d637dc82cf10a5c76b4f7",
+      "snp_version": 5,
+      "hcl_sha256": "0ac2f66e5d5d0027453292edc7e051f30289a3bb0a4449b84339d85d97d8c1ee",
+      "runtime_bytes": 1233,
+      "zero_padding_bytes": 431,
+      "quote_message_sha256": "0dd158b8eb23a66fda4ff276760f1865ca6e5aaaf433aa7db5445f8b6c375f19",
+      "quote_signature_sha256": "4dc7dca4db3b76904d72f77c2d9021be3da801e6e8bb7124d99eadaddffe6870",
+      "pcr_banks": [
+        {
+          "algorithm": "Sha256",
+          "count": 24
+        }
+      ],
+      "wire_certificate_pem_sha256": "301abd7dce3fc259c1e55d756fe9b3693cf988906d221ec0c8ba5a993cfda760",
+      "ima_count": 45
+    },
+    "original_evaluation_unix": 1795508567,
+    "historical_confido": "f081d4d0785d2c044344f0f25e67627cee1e20e9"
+  },
+  "fresh": {
+    "wire": {
+      "wire_sha256": "d7212c6c63964e69c0e84a6e812631aa371090808095da51831feabb324af9b2",
+      "original_snp_sha256": "15454a4fdb393364ddf1bf8432e61aa386245cd00115001b5d2c8fc34f2557f3",
+      "snp_version": 5,
+      "hcl_sha256": "fb037bd8eac18f4298e0256ea9fc39d0599838e52542225fb65d98cedf46ccb4",
+      "runtime_bytes": 1233,
+      "zero_padding_bytes": 431,
+      "quote_message_sha256": "bdb46657b0f294d6b4e3c0b9f5e0a0f8c8c6e0f87c24821004862088ab9753b7",
+      "quote_signature_sha256": "68f11d3bbdf6d434276d6f2cc308deae6e6e703d7f436fbee03c23bcf6c75523",
+      "pcr_banks": [
+        {
+          "algorithm": "Sha256",
+          "count": 24
+        }
+      ],
+      "wire_certificate_pem_sha256": "4adf09f5c151c5af4aa0c970d02f29862c02feba9f921ffc290fe611ca80e799",
+      "ima_count": 45
+    },
+    "attempt_start_unix": 1796180586,
+    "response_received_unix": 1796180586,
+    "attempt_seconds": 120,
+    "collector_transport": "isolated loopback HTTP",
+    "verifier_service_transport": "mTLS loopback HTTPS"
+  },
+  "hardware_outcomes": [
+    {
+      "case": "signature",
+      "result": "result-admission failure",
+      "source": "recorded EAR"
+    },
+    {
+      "case": "wrong_context",
+      "result": "result-admission failure",
+      "source": "recorded EAR"
+    },
+    {
+      "case": "wrong_selection",
+      "result": "result-admission failure",
+      "source": "recorded EAR"
+    },
+    {
+      "case": "expired",
+      "result": "result-admission failure",
+      "source": "recorded EAR"
+    },
+    {
+      "case": "unrelated_challenge",
+      "result": "result-admission failure",
+      "source": "recorded EAR"
+    },
+    {
+      "consumer": "appraise-native",
+      "ear_sha256": "1533d6deed74d0156f4369ae6c3a7dbe357135ac4539bcb34eeb327ae42bc1e2",
+      "issued_at": 1796180599,
+      "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+      "measurement": {
+        "boot": "match",
+        "exact": true,
+        "expected": 45,
+        "observed": 45
+      },
+      "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+      "native_status": "affirming",
+      "nonce_sha256": "df45a60763b45b9c13903bcc2c1309afe55eee89b65c6b5d8345706f0ead7c31",
+      "not_after": 1796180658,
+      "not_before": 1796180593,
+      "request_sha256": "802598732a430705df0078ae6184281d4b87bf93b1d4dd6d18cc96890d6c5420",
+      "rust_admitted": true,
+      "source": "recorded",
+      "verifier_public_key_sha256": "dd962c1353203ed142b5a54d9f636557cf48813b9d42a87aa9be0a4728cd0409",
+      "wire_sha256": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8"
+    },
+    {
+      "consumer": "appraise-remote",
+      "ear_sha256": "26e543490fbc18438b90157b25a32148348f39cfb859bc9d6f22fc37e5ae4414",
+      "issued_at": 1796180599,
+      "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+      "measurement": {
+        "boot": "match",
+        "exact": true,
+        "expected": 45,
+        "observed": 45
+      },
+      "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+      "native_status": "affirming",
+      "nonce_sha256": "df45a60763b45b9c13903bcc2c1309afe55eee89b65c6b5d8345706f0ead7c31",
+      "not_after": 1796180658,
+      "not_before": 1796180593,
+      "request_sha256": "802598732a430705df0078ae6184281d4b87bf93b1d4dd6d18cc96890d6c5420",
+      "rust_admitted": true,
+      "source": "recorded",
+      "verifier_public_key_sha256": "dd962c1353203ed142b5a54d9f636557cf48813b9d42a87aa9be0a4728cd0409",
+      "wire_sha256": "0b0abf8c42670ea2439ad48657136c011a0ddb956676676c8d027bd032b613f8"
+    },
+    {
+      "authenticated_measurement": false,
+      "case": "nonce",
+      "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+      "native_status": "contraindicated",
+      "request_sha256": "b2e8c9c5cd36e9f389b1395caa8127e6d106b3fa1aa55c13b084be2df12ab7a7",
+      "rust_admitted": true,
+      "source": "recorded mutation"
+    },
+    {
+      "authenticated_measurement": false,
+      "case": "certificate",
+      "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+      "native_status": "contraindicated",
+      "request_sha256": "d89b69f2bb8020772eb929efbdf568bd19791d0c29cc8e80c5ef241fa89b0416",
+      "rust_admitted": true,
+      "source": "recorded mutation"
+    },
+    {
+      "authenticated_measurement": false,
+      "case": "ima",
+      "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+      "native_status": "contraindicated",
+      "request_sha256": "2564012e7defdb179fe5f8ee7a7022325dc8fa3f553fa2a69a6f6e141729eae9",
+      "rust_admitted": true,
+      "source": "recorded mutation"
+    },
+    {
+      "authenticated_measurement": false,
+      "case": "pcr",
+      "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+      "native_status": "contraindicated",
+      "request_sha256": "b9021a05d02f49f4e66eeabcd9547b3562dc436d1379c7bf923d62f528062641",
+      "rust_admitted": true,
+      "source": "recorded mutation"
+    },
+    {
+      "authenticated_measurement": false,
+      "case": "signature",
+      "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+      "native_status": "contraindicated",
+      "request_sha256": "e5b46c6b1699c9139fe83111cfccea7994ce67743e17ff84c9d60cee5b426c22",
+      "rust_admitted": true,
+      "source": "recorded mutation"
+    },
+    {
+      "authenticated_measurement": true,
+      "case": "wrong_reference",
+      "material_sha256": "ad75cf3f46a35c09856b674569d30a47b84a3d2922e5a9d5998ea3b052b3d1ce",
+      "native_status": "contraindicated",
+      "request_sha256": "10eba88ff44d2e9f85bbb580274e4beb28f671ffff206df08619c66c8ba871ad",
+      "rust_admitted": true,
+      "source": "recorded mutation"
+    },
+    {
+      "case": "selection",
+      "invocation_error": "invalid_policy",
+      "source": "recorded mutation"
+    },
+    {
+      "case": "context",
+      "invocation_error": "unsupported_profile",
+      "source": "recorded mutation"
+    },
+    {
+      "consumer": "appraise-native",
+      "ear_sha256": "e37170882313a3a2da50a43977717f5406a49cc834e70651cf9d024c48458e58",
+      "issued_at": 1796180603,
+      "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+      "measurement": {
+        "boot": "match",
+        "exact": true,
+        "expected": 45,
+        "observed": 45
+      },
+      "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+      "native_status": "affirming",
+      "nonce_sha256": "31a04821dfd65d9bc57f16f028003d37c7e242353906adde3858274e8615f8d9",
+      "not_after": 1796180706,
+      "not_before": 1796180586,
+      "request_sha256": "e7a658fde88acd951a99a19d5eb7f840da0ba9422051848e6e3e20d68e2fedde",
+      "rust_admitted": true,
+      "source": "fresh",
+      "verifier_public_key_sha256": "dd962c1353203ed142b5a54d9f636557cf48813b9d42a87aa9be0a4728cd0409",
+      "wire_sha256": "d7212c6c63964e69c0e84a6e812631aa371090808095da51831feabb324af9b2"
+    },
+    {
+      "consumer": "appraise-remote",
+      "ear_sha256": "5cd6b41972a504ce7a9b35acdc3e9120583581ab7246b43814208eba470542cf",
+      "issued_at": 1796180603,
+      "material_sha256": "141bd4de4824a6c69267ae75ec7b3bd05cd5efef409204f5a97b45ee77fdbc78",
+      "measurement": {
+        "boot": "match",
+        "exact": true,
+        "expected": 45,
+        "observed": 45
+      },
+      "model_sha256": "892bb5920e3f5ff94b36686b71a1943716cfd2de7cdd03f601dd39e45232184d",
+      "native_status": "affirming",
+      "nonce_sha256": "31a04821dfd65d9bc57f16f028003d37c7e242353906adde3858274e8615f8d9",
+      "not_after": 1796180706,
+      "not_before": 1796180586,
+      "request_sha256": "e7a658fde88acd951a99a19d5eb7f840da0ba9422051848e6e3e20d68e2fedde",
+      "rust_admitted": true,
+      "source": "fresh",
+      "verifier_public_key_sha256": "dd962c1353203ed142b5a54d9f636557cf48813b9d42a87aa9be0a4728cd0409",
+      "wire_sha256": "d7212c6c63964e69c0e84a6e812631aa371090808095da51831feabb324af9b2"
+    },
+    {
+      "case": "recorded certificate with fresh quote",
+      "native_status": "contraindicated",
+      "rust_admitted": true,
+      "source": "fresh mutation"
+    }
+  ],
+  "toolchains": {
+    "rust": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "go": "go version go1.26.11 linux/amd64",
+    "node": "v24.23.0",
+    "python": "3.15.2",
+    "wasm_bindgen": "0.2.100"
+  },
+  "commands": [
+    "cargo build --locked --manifest-path cli/Cargo.toml",
+    "python3 hosted/veraison/build.py",
+    "python3.15 scripts/check_snapshot.py --python python3.15 --wasm-bindgen PATH --report .artifacts/genoa-final-suite.json (recorded inputs enabled)",
+    "python3 scripts/capture_genoa.py PRIVATE_NEW_DIR --port ISOLATED_PORT",
+    "go test -race -count=1 -run '^TestGenoaHardware$' (recorded plus fresh inputs)",
+    "python3.15 -m unittest discover -s tests"
+  ],
+  "cli_sha256": "882046c526e7467295ce51e51d5bc0a30de366d39e7d2fdfcb5a373fbd46e6ce",
+  "qualification_harness_sha256": "28c1f4e337f224ea8f18d20041cc317a566dfee8c793566c65bda07e72f59193",
+  "cross_runtime": {
+    "veraison": "9648cd9649df6283ad7eba3fbde11960620d2aac",
+    "native_source_sha256": "b4e5d053837566759ea55683b6d7c84a5c8414ed128f4ac91bc6e8b29107469f",
+    "consumer_sources_sha256": {
+      "core": "7f00d492088a01b05e3511dbe30b1eb167ab32298cd4591dab3bfd2fe4018a66",
+      "client": "dbe088451569059592ebd950885edfdf5b48bdc34ee62880f0df91a25b4aa5b3",
+      "cli": "6c6b4b06cf80bdfa99f82568794e941b545eba41de7c49875bdf1a0d883057fa",
+      "python": "441ba7cc734a8db128ec2d258356599d792d922cd8791a8ff5be6de3986fd65f",
+      "wasm": "d36e337b93aecb1ee3837d30923ba2e46ddcf77b2fcfaea4daff5810399cd83e"
+    },
+    "artifacts": [
+      {
+        "name": "confido-hosted",
+        "sha256": "e6c68ceee451b1299ea209e044b33f068e4811307a6b17f316cfdeae2ebf62dd"
+      },
+      {
+        "name": "libconfido.so",
+        "sha256": "31fa5027893513101f5b06c7a5186be28f72cbe7efb4be8c19e98a94e94349cf"
+      },
+      {
+        "name": "libconfido.h",
+        "sha256": "1b8e87c0a2b0f34ab2d06b47ae10595f78205ae8ad5a9b94ad0673a550d23ac7"
+      }
+    ],
+    "passed_go_test_names": [
+      "TestSignatureAndShape/signature",
+      "TestSignatureAndShape/short_report",
+      "TestSignatureAndShape/missing_collateral",
+      "TestSignatureAndShape",
+      "TestNativeMaterialQueries/wrong_anchor",
+      "TestNativeMaterialQueries/wrong_subject",
+      "TestNativeMaterialQueries/wrong_reference",
+      "TestNativeMaterialQueries/missing_reference",
+      "TestNativeMaterialQueries/expired",
+      "TestNativeMaterialQueries/not_yet_valid",
+      "TestNativeMaterialQueries",
+      "TestMaterialAdmissionAndServiceFailure",
+      "TestPolicyEngineFailure",
+      "TestResultAssociationAndSignerFailures/failure",
+      "TestResultAssociationAndSignerFailures/signature",
+      "TestResultAssociationAndSignerFailures/nonce",
+      "TestResultAssociationAndSignerFailures/association",
+      "TestResultAssociationAndSignerFailures/material_hash",
+      "TestResultAssociationAndSignerFailures/child",
+      "TestResultAssociationAndSignerFailures",
+      "TestConcurrentMaterialIsolation",
+      "TestBadSignerAdmissionAndClosedEngine",
+      "TestRegisteredProfileAdmission/bad-ta-no-vendor",
+      "TestRegisteredProfileAdmission/bad-ta-no-model",
+      "TestRegisteredProfileAdmission/bad-refval-no-key",
+      "TestRegisteredProfileAdmission/bad-refval-key",
+      "TestRegisteredProfileAdmission",
+      "TestRealSNP",
+      "TestPolicyAndIsolation",
+      "TestUnsupportedContexts",
+      "TestModelRestrictions/guest_svn",
+      "TestModelRestrictions/vmpl",
+      "TestModelRestrictions/debug",
+      "TestModelRestrictions/migration",
+      "TestModelRestrictions/verified",
+      "TestModelRestrictions/missing_debug",
+      "TestModelRestrictions/missing_migration",
+      "TestModelRestrictions",
+      "TestGenoaHardware",
+      "TestHTTPContract",
+      "TestHTTPBodyReadDeadline",
+      "TestInstalledLibrary",
+      "TestInstalledService",
+      "TestSnapshotRustAdmission",
+      "TestSnapshotNativeAndRemoteConsumers",
+      "TestAttestedSnapshot/hcl",
+      "TestAttestedSnapshot/report_key",
+      "TestAttestedSnapshot/report_signature",
+      "TestAttestedSnapshot/signature",
+      "TestAttestedSnapshot/certificate",
+      "TestAttestedSnapshot/log",
+      "TestAttestedSnapshot/pcr",
+      "TestAttestedSnapshot/nonce",
+      "TestAttestedSnapshot/material",
+      "TestAttestedSnapshot/model",
+      "TestAttestedSnapshot",
+      "TestSnapshotReferenceAppraisal",
+      "TestSnapshotConcurrent",
+      "TestMeasuredSnapshot/positive",
+      "TestMeasuredSnapshot/boot_pcr",
+      "TestMeasuredSnapshot/absent",
+      "TestMeasuredSnapshot/ambiguous",
+      "TestMeasuredSnapshot/missing_suffix",
+      "TestMeasuredSnapshot/extra_duplicate",
+      "TestMeasuredSnapshot/order",
+      "TestMeasuredSnapshot/content",
+      "TestMeasuredSnapshot",
+      "TestMeasuredUnsupportedEncoding/sha1_file",
+      "TestMeasuredUnsupportedEncoding/sha1_bank",
+      "TestMeasuredUnsupportedEncoding/padding",
+      "TestMeasuredUnsupportedEncoding"
+    ],
+    "exit_code": 0,
+    "paths": [
+      "Rust/native C ABI 2",
+      "Rust/mTLS HTTP v4",
+      "Python/native C ABI 2",
+      "Python/mTLS HTTP v4",
+      "compiled WASM/original Go EAR",
+      "JS/real Node mTLS service and mocked fetch failure boundary"
+    ],
+    "python_api_tests": 4,
+    "packaging_tests": 18,
+    "live_browser_deployment": false
+  },
+  "unperformed": [
+    "Other hardware or collector variants",
+    "IMA template replay and system-wide completeness",
+    "AK creation/residency and non-exportability",
+    "Workload TLS session binding",
+    "Production deployment and independent reproduction"
+  ]
+}

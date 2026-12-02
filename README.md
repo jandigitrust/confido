@@ -27,5 +27,4 @@ The current-time standalone SNP challenge profile remains available in Go/C.
 This is a breaking SDK version. The old full Rust evidence appraiser, result-v2
 reconstruction, browser-local appraisal and signed session fixture are retired.
 Old releases remain in Git history. Active errors never select a legacy fallback.
-The snapshot acceptance domain is explicitly synthetic; live hardware collection,
-current collector variants and deployment qualification remain separate work.
+The strengthened context `attested-snapshot/2` adds the Linux SHA-256 boot aggregate and exact ordered IMA baseline comparison. Recorded and freshly collected JAN Genoa evidence passed through both native consumer routes. [Qualification and reproduction](hosted/veraison/genoa-qualification.md)

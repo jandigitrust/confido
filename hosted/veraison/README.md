@@ -6,7 +6,13 @@ explicit HTTPS service. Browser/WASM uses the service; its local component only
 authenticates the returned EAR and checks caller expectations. No error selects
 the retired Rust evidence appraiser.
 
-The supported composite context is `attested-snapshot/1`, producer profile
+The measured context `attested-snapshot/2` uses configuration schema 3,
+model `snapshot-baseline/2` and profile `azure-hcl-rsa-sha256-boot-ima/2`.
+It shares request-v4, the C ABI and the native engine lifecycle. Its measured
+Genoa producer contract, reference fields and caller commands are in the
+[qualification record](genoa-qualification.md).
+
+The original composite context is `attested-snapshot/1`, producer profile
 `azure-hcl-rsa-sha256-enrolled-pcr10/1`. It implements one bounded Azure HCL SNP-v2,
 RSA quote, SHA-256 PCR profile. Synthetic acceptance uses an explicitly enrolled
 test ARK, authentic signed SNP/HCL/AK/quote relationships and real CoRIM/OPA/EAR
@@ -53,7 +59,7 @@ noncanonical TPM containers. The quote bank must be exactly SHA-256, with
 contiguous PCR indices 0..N-1, N=11..24; RSA is 2048..4096 bits, exponent 65537,
 RSASSA PKCS#1/SHA-256. No RSA verification implementation is copied into Confido.
 
-## Producer and measurement contract
+## Original attested-snapshot/1 producer and measurement contract
 
 `SnapshotEvidence` in [snapshot.go](snapshot.go) defines the new container:
 `profile`, base64 `hcl`, AMD `certificates` table, `certificate_der`, original
@@ -210,8 +216,7 @@ See [capabilities](capabilities.json) and the
 upstream gaps include HWID/TCB-to-VCEK correspondence, disabled revocation and
 fetching, no EK/AK creation/residency proof and no historical clock. Operator
 baseline admission must authorize the platform/HCL metadata creator; a signed
-metadata commitment alone does not prove AK hardware residence. Live hardware,
-current production collectors, browser deployment, full trust-model inheritance,
+metadata commitment alone does not prove AK hardware residence. Hardware qualification for the measured context covers the identified Genoa stage only. Other production collectors, browser deployment, full trust-model inheritance,
 TLS exporter/session ownership, workload routing, application/model/GPU coverage
 and application authorization remain separately scoped.
 
