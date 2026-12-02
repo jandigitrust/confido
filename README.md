@@ -1,30 +1,26 @@
 # Confido
 
-Confido 0.3 appraises attested snapshots through an in-process Veraison engine
-and authenticates its signed EAR at the relying party. The experimental
-`attested-snapshot/1` profile joins SNP-v2 platform authentication, HCL AK binding,
-RSA/SHA-256 TPM quote, independent challenge and certificate/IMA snapshot binding,
-and enrolled PCR10/snapshot references through native CoRIM-store and OPA.
+Confido appraises confidential-computing evidence through Veraison and returns
+the original signed EAR. Relying parties authenticate the signature and check it
+against their own challenge, request, policy selection and time window.
 
-[Native contract, architecture and migration](hosted/veraison/README.md) ·
-[Capabilities and gaps](hosted/veraison/capabilities.json) · [Build](BUILDING.md)
-
-| Owner | Active role |
+| Component | Responsibility |
 | --- | --- |
-| `hosted/veraison` | Evidence appraisal, admitted CoRIM/model, native OPA and signed EAR |
-| `verifier` (`confido`) | Original EAR signature/applicability and shared unsigned wire/request data adapter |
-| `client` | Explicit collection/backend transport and Rust relying-party result admission |
-| `cli` | Collection, current-time native/archive or explicit remote appraisal, result admission |
-| `bindings/python` | Native library/service adapters and result admission |
-| `bindings/wasm` | Browser service adapter and local EAR admission; no local evidence appraiser |
-| `extension` | Explicitly selected service and authenticated EAR display |
+| `hosted/veraison` | SNP, HCL, TPM and IMA verification, CoRIM references, OPA appraisal and EAR signing |
+| `verifier` (Rust crate `confido`) | Typed context selection, bounded wire adaptation, retained expectation and EAR admission |
+| `client` and `cli` | Producer collection, C ABI and HTTPS adapters, local attempt and file handling |
+| `bindings/python` | Python collection and native/service appraisal through the same result contract |
+| `bindings/wasm` and `extension` | JavaScript collection and service appraisal, WASM admission, explicit extension UI selection |
 
-Native signed negatives and no-conclusion outcomes remain native results, not
-invocation errors or application authorization. No TEE-to-live-TLS ownership,
-workload routing, complete IMA replay or model/GPU measurement is established.
-The current-time standalone SNP challenge profile remains available in Go/C.
+| Context | Required measurement proposition | Consumers |
+| --- | --- | --- |
+| `attested-snapshot/1` | Enrolled PCR10 and canonical log digest for the original synthetic profile | Rust/CLI, Python, WASM/JS, extension |
+| `attested-snapshot/2` | Enrolled PCR10, SHA-256 boot aggregate and exact ordered JAN manifest | Same snapshot APIs |
+| `attested-snapshot/3` | All /2 checks, complete ima-ng content replay to PCR10 and SNP/VCEK HWID/TCB correspondence | Same snapshot APIs |
+| `snp-platform-challenge/1` | Standalone SNP report with an independent 64-byte challenge | Go, C ABI and request-v3 service |
 
-This is a breaking SDK version. The old full Rust evidence appraiser, result-v2
-reconstruction, browser-local appraisal and signed session fixture are retired.
-Old releases remain in Git history. Active errors never select a legacy fallback.
-The strengthened context `attested-snapshot/2` adds the Linux SHA-256 boot aggregate and exact ordered IMA baseline comparison. Recorded and freshly collected JAN Genoa evidence passed through both native consumer routes. [Qualification and reproduction](hosted/veraison/genoa-qualification.md)
+The qualified hardware is one JAN Azure Genoa stage. The service is experimental.
+Browser mTLS deployment, hardware AK residency, workload TLS binding and workload
+authorization are outside its qualification.
+
+[SDK examples](docs/snapshot-sdk.md) · [Native contract](hosted/veraison/README.md) · [Build and test](BUILDING.md) · [Qualification records](docs/README.md)

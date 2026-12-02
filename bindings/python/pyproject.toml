@@ -3,7 +3,7 @@ requires = ["maturin==1.15.0"]
 build-backend = "maturin"
 [project]
 name = "confido-client"
-version = "0.3.0a1"
+version = "0.3.0a2"
 description = "Native attested snapshot appraisal and relying-party EAR admission"
 license = "Apache-2.0"
 license-files = ["licenses/LICENSE", "licenses/THIRD_PARTY_NOTICES.md", "licenses/third-party-licenses.tar.gz"]

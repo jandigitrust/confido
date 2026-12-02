@@ -1,9 +1,5 @@
-# Confido 0.3: Service-backed browser SDK and local WASM EAR admission
+# JavaScript and WASM SDK
 
-See the [authoritative contract, migration and build procedures](../../hosted/veraison/README.md).
+Build with `build_sdk.py`. The JavaScript layer owns HTTPS transport, and compiled Rust checks the original signed EAR.
 
-This package no longer embeds a full Rust evidence appraiser or reconstructs
-result-v2. Old 0.2 APIs, peer sessions, signed binding fixture and legacy archive
-replay are retired. The native backend owns appraisal; the relying party
-authenticates original signed EAR and its own expectation. An admitted result
-is not application authorization or proof of the actual TLS session.
+[Public API and examples](../../docs/snapshot-sdk.md) · [Build](../../BUILDING.md)

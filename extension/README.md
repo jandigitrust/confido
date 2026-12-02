@@ -1,12 +1,8 @@
-# Confido 0.3: Explicit verifier service and authenticated native EAR display
+# Browser extension
 
-See the [authoritative contract, migration and build procedures](../hosted/veraison/README.md).
+The UI accepts a locally retained attempt, coordinated context selection, request bytes and pinned public key. The worker calls an explicitly allowed verifier origin. Build Chromium or Firefox packages with `extension/build.py`.
 
-This package no longer embeds a full Rust evidence appraiser or reconstructs
-result-v2. Old 0.2 APIs, peer sessions, signed binding fixture and legacy archive
-replay are retired. The native backend owns appraisal; the relying party
-authenticates original signed EAR and its own expectation. An admitted result
-is not application authorization or proof of the actual TLS session.
+[Public API and examples](../docs/snapshot-sdk.md) · [Build](../BUILDING.md)
 
 The default package requests optional HTTPS host access. The user selects a
 verifier endpoint and grants its exact origin before appraisal. The worker

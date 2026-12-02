@@ -3,19 +3,19 @@
 The root LICENSE applies to Confido's project-authored material. It does not
 replace the licences, copyright notices, or attribution requirements of dependencies.
 
-## Preserved source material
+## Source attribution
 
 - `verifier/src/session_binding.rs` and `verifier/src/session_binding/fixture.rs`
-  are adapted from the Apache-2.0
+  in the historical session-binding release were adapted from the Apache-2.0
   [GA4GH Confido extension at a8e5cfa40d56](https://github.com/ga4gh/ga4gh-sdk/tree/a8e5cfa40d56453a12778d10d0843d9b99a09188/extensions/confido/src).
   The separate [import commit e6214d8009d2](https://github.com/jandigitrust/confido/commit/e6214d8009d271f1dd061f1ba234b0dbb8258f11)
   preserves both original files byte for byte. The complete original ancestry
   remains on [transfer/ga4gh-sdk-session-binding-73](https://github.com/jandigitrust/confido/tree/transfer/ga4gh-sdk-session-binding-73).
   Subsequent adaptations give Confido its own fixture identifiers and leave
   consumer-specific compatibility selection in application adapters; see
-  [the component reference](docs/session-binding.md#source-continuity-and-decision).
-- The invocation decoder in `verifier/src/request.rs`, its contract tests and
-  `verifier/tests/fixtures/sdk-synthetic-request.json` are adapted from
+  [the historical component reference](https://github.com/jandigitrust/confido/blob/c7a323a831c4ef5dd4ebfaab429961a9dd235f49/docs/session-binding.md#source-continuity-and-decision).
+- The historical invocation decoder in `verifier/src/request.rs`, its contract tests and
+  `verifier/tests/fixtures/sdk-synthetic-request.json` were adapted from
   [GA4GH SDK's Confido extension](https://github.com/ga4gh/ga4gh-sdk/tree/d73ff1b541bfcb28e4d57f8ab047cccdca64570e/extensions/confido),
   licensed under Apache-2.0. The source import commit preserves the unmodified
   files and records their paths and source revision. The fixture uses synthetic
@@ -34,8 +34,6 @@ replace the licences, copyright notices, or attribution requirements of dependen
 - `ring` includes material derived from BoringSSL, OpenSSL, and other contributors.
   Its complete LICENSE and nested third-party licence files must be retained;
   Confido's Apache-2.0 declaration does not replace them.
-- Native test fixtures use vendored OpenSSL; a release must review the locked
-  graph of the artifact actually distributed.
 - Other Rust dependencies keep their own terms, including applicable MIT, BSD,
   ISC, Apache, and other licences. The examples above are not a complete inventory.
 
@@ -71,11 +69,10 @@ The standalone browser SDK uses `licenses/` at its package root.
 Internal Confido crates are covered by the
 project licence and are excluded from the third-party inventory.
 
-The unified Python wheel contains native HTTPS and certificate inspection
-dependencies, including rustls and `x509-parser`. OpenSSL is used only by
-native test fixtures. Its macOS graph includes
-reviewed supplements for the `system-configuration` crates whose published
-packages omit standalone licence files.
+The Python wheel contains the Rust result-admission module. Python HTTPS uses
+the caller's httpx client. The separately built Go shared library has its own
+dependency graph. The original macOS attribution supplements remain available
+for reproducing earlier distributions.
 
 `third_party/` contains reviewed attribution supplements for identified omissions
 in upstream packages. It is not a copy of all dependency licences; the build

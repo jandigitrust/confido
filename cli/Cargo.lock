@@ -66,7 +66,7 @@ dependencies = [
 
 [[package]]
 name = "confido"
-version = "0.3.0-alpha.1"
+version = "0.3.0-alpha.2"
 dependencies = [
  "base64 0.13.1",
  "ring",
@@ -76,7 +76,7 @@ dependencies = [
 
 [[package]]
 name = "confido-cli"
-version = "0.3.0-alpha.1"
+version = "0.3.0-alpha.2"
 dependencies = [
  "confido-client",
  "reqwest",
@@ -87,7 +87,7 @@ dependencies = [
 
 [[package]]
 name = "confido-client"
-version = "0.3.0-alpha.1"
+version = "0.3.0-alpha.2"
 dependencies = [
  "base64 0.13.1",
  "confido",

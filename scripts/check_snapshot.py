@@ -1,6 +1,6 @@
 """Qualify native snapshot appraisal and all relying-party consumer paths.
 
-Requires Go/C toolchain, Rust/WASM target, wasm-bindgen 0.2.100, Node >=18,
+Requires Go/C toolchain, Rust/WASM target, wasm-bindgen 0.2.100, Node 24,
 and a CPython 3.15 interpreter with httpx 0.28.1. No live hardware is collected.
 """
 import argparse
@@ -40,8 +40,6 @@ def main():
     run([python, 'scripts/check_verifier_dependencies.py'])
     run(["node", "scripts/check_extension_runtime.mjs"])
     run([python, 'hosted/veraison/build.py'])
-    output = ROOT/'.artifacts/snapshot-consumers'
-    output.mkdir(parents=True, exist_ok=True)
     # Install the maintained package and compiled extension outside the checkout.
     with tempfile.TemporaryDirectory(prefix='confido-snapshot-') as directory:
         install = Path(directory)

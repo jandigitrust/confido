@@ -95,7 +95,7 @@ pub async fn run_cli(args: &[String]) -> Result<i32> {
         )
         .await?
     } else {
-        return Err("v0.3 commands: build-info; collect CONTEXT ENDPOINT NONCE TABLE MATERIAL MODEL CA IDENTITY; prepare CONTEXT REQUEST NONCE MATERIAL MODEL FROM TO; admit TOKEN KEY EXPECTATION; appraise-native LIB CONFIG REQUEST KEY EXPECTATION; appraise-remote ENDPOINT REQUEST KEY EXPECTATION CA IDENTITY. Legacy commands retired.".into());
+        return Err("v0.3 commands: build-info; prepare-wire CONTEXT WIRE TABLE NONCE MATERIAL MODEL; collect CONTEXT ENDPOINT NONCE TABLE MATERIAL MODEL CA IDENTITY; prepare CONTEXT REQUEST NONCE MATERIAL MODEL FROM TO; admit TOKEN KEY EXPECTATION; appraise-native LIB CONFIG REQUEST KEY EXPECTATION; appraise-remote ENDPOINT REQUEST KEY EXPECTATION CA IDENTITY.".into());
     };
     println!("{}", serde_json::to_string(&admitted)?);
     Ok(0)

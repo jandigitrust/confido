@@ -1,8 +1,4 @@
-"""v0.3: explicit native/service evidence appraisal and independent EAR admission.
-
-Legacy verify, PreparedVerifier, appraise(origin, policy) and peer-authenticated
-sessions are retired. This API grants no connection or traffic authorization.
-"""
+"""Snapshot collection, native/service appraisal and independent EAR admission."""
 import base64
 import hashlib
 import ctypes
@@ -107,6 +103,7 @@ def prepare_expectation(context, request, nonce, material_sha256, model_sha256, 
 
 def build_info():
     return json.loads(_info())
+
 
 def collect_snapshot(context, client, endpoint, certificate_table, nonce, material_sha256, model_sha256):
     """Collect wire-v1 evidence using the caller's challenge and HTTPS client."""

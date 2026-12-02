@@ -37,7 +37,9 @@ result = appraise_remote(client, verifier_url, request, verifier_key, attempt)
 
 Rust uses `SnapshotContext` with `collect_snapshot` or `snapshot_request_from_wire`,
 then `Expectation::for_request`. JavaScript uses the same explicit context string with
-`snapshot_request_from_wire` and `prepare_expectation`, then `appraise_remote`.
+`collect_snapshot` or `snapshot_request_from_wire`, followed by `prepare_expectation`, then `appraise_remote`.
 The extension checks the chosen context against an independently retained expectation.
 HTTPS client authentication depends on the host transport. A browser installation
 supplies neither a workload TLS exporter nor a hardware identity to this SDK.
+
+Select `attested-snapshot/3` and its independently approved model digest for full JAN replay and VCEK correspondence. [Exact profile and model pairs](../hosted/veraison/README.md)

@@ -10,8 +10,8 @@
   collect resolved target dependency notices. `release_gate.py` gates publication
   on package identity/version; prereleases do not publish through the main gate.
 
-The 0.2 oracle/equality and old browser collection/permission/deadline harnesses
-are retired. Their evidence remains at the commits identified by historical
-acceptance records. New cryptographic, transcript, policy, lifecycle and consumer
-checks belong to the native snapshot suite. See the
-[canonical procedure](../hosted/veraison/README.md#verification-and-remaining-limits).
+- `capture_genoa.py` captures a private challenged response from the isolated JAN listener.
+- `check_jan_ima.py WIRE -` reads the corresponding kernel binary IMA log from stdin and emits only comparison metadata.
+- `check_snapshot_python.py` exercises the installed SDK with the Go interoperability harness.
+
+[Build and qualification](../BUILDING.md)

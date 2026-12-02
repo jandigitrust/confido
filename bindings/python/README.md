@@ -1,9 +1,5 @@
-# Confido 0.3: Python native/service SDK and Rust result admission
+# Python SDK
 
-See the [authoritative contract, migration and build procedures](../../hosted/veraison/README.md).
+Install the wheel with the Python Makefile. The package exports collection, expectation preparation, native C/service appraisal and EAR admission.
 
-This package no longer embeds a full Rust evidence appraiser or reconstructs
-result-v2. Old 0.2 APIs, peer sessions, signed binding fixture and legacy archive
-replay are retired. The native backend owns appraisal; the relying party
-authenticates original signed EAR and its own expectation. An admitted result
-is not application authorization or proof of the actual TLS session.
+[Public API and examples](../../docs/snapshot-sdk.md) · [Build](../../BUILDING.md)

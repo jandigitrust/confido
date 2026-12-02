@@ -49,7 +49,7 @@ def main():
         report = {"veraison": REVISION, "sources_sha256": tested_sources,
                   "go": subprocess.check_output(["go", "version"], text=True).strip(),
                   "passed": passed, "failed": failed, "exit_code": status,
-                  "live_hardware_tested": False, "legacy_equality_required": False}
+                  "live_hardware_tested": False}
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(report, indent=2) + "\n")
     return status
