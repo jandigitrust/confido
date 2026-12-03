@@ -26,10 +26,22 @@ func platformRequirements() *PlatformPolicy {
 	}
 }
 
+// Previously valid public literals must still compile and encode identically.
+// In particular, schema 5 must not add a third field to the legacy Model type.
+func TestLegacyGoAdmissionLiterals(t *testing.T) {
+	minimum := uint32(0)
+	model := Model{ModelID, &minimum}
+	cfg := Configuration{nil, 1, []byte{1}, model}
+	want := `{"schema_version":1,"corim":"AQ==","model":{"id":"snp-baseline/1","minimum_guest_svn":0}}`
+	if string(encode(cfg)) != want {
+		t.Fatal("legacy Go admission encoding changed")
+	}
+}
+
 func platformFixture(t *testing.T, requirements *PlatformPolicy, fixture strictFixture) ([]byte, azurehcl.SnapshotEvidence, []byte) {
 	t.Helper()
 	raw, ev, nonce := signFixture(t, true, nil, tpm2.AlgSHA256, &fixture)
-	var cfg Configuration
+	var cfg PlatformConfiguration
 	if contracts.Decode(raw, &cfg) != nil {
 		t.Fatal("configuration fixture")
 	}
@@ -181,7 +193,7 @@ func TestPlatformAdmissionAndIdentity(t *testing.T) {
 		func(p *PlatformPolicy) { p.RequiredCurrentMitigations = []uint32{63} },
 		func(p *PlatformPolicy) { p.RequiredLaunchMitigations = []uint32{63} },
 	} {
-		var c Configuration
+		var c PlatformConfiguration
 		contracts.Decode(cfg, &c)
 		change(c.Model.Platform)
 		e, err := New(testSigner(t), encode(c))
@@ -193,7 +205,7 @@ func TestPlatformAdmissionAndIdentity(t *testing.T) {
 		}
 		e.Close()
 	}
-	var old Configuration
+	var old PlatformConfiguration
 	contracts.Decode(cfg, &old)
 	old.SchemaVersion, old.Model.ID = 4, StrictModel
 	if e, err := New(testSigner(t), encode(old)); err == nil {
@@ -211,7 +223,7 @@ func TestPlatformPolicyIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer strict.Close()
-	var allowed Configuration
+	var allowed PlatformConfiguration
 	if contracts.Decode(cfg, &allowed) != nil {
 		t.Fatal("fixture")
 	}

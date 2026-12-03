@@ -97,10 +97,11 @@ Python and JavaScript SDKs. The producer remains Evidence wire-v1; request schem
 to recognize the new context. Older SDKs reject it rather than selecting `/3`.
 [Snapshot invocation examples](snapshot-sdk.md).
 
-Go callers using positional `Model` literals must migrate to keyed fields; the
-new `Platform` member is omitted for older contexts. Rust callers with exhaustive
-`SnapshotContext` matches must handle the new `Platform` variant. Existing JSON
-admissions, C ABI 3 calls and `/3` policy-source digests remain valid.
+Go callers use `PlatformConfiguration` and `PlatformModelConfiguration` for
+schema 5. Existing `Configuration` and `Model` retain their field counts and
+positional-literal compatibility. Rust callers with exhaustive `SnapshotContext`
+matches must handle the new `Platform` variant. Existing JSON admissions,
+C ABI 3 calls and `/3` policy-source digests remain valid.
 
 These rules evaluate the authenticated report, not host state measured anew for
 every quote challenge. No revocation, protected-AK residency, workload TLS

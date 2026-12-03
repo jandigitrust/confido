@@ -74,7 +74,9 @@ func NewWithOptions(signer earsigner.IEarSigner, raw []byte, options Options) (*
 	if options.Concurrency < 1 || options.Concurrency > 256 || options.Timeout <= 0 || options.Timeout > 2*time.Minute {
 		return nil, fail("invalid_configuration")
 	}
-	var cfg Configuration
+	// Decode the wire superset; selected-context checks below reject platform
+	// parameters for older admissions. Public legacy Go structs stay unchanged.
+	var cfg PlatformConfiguration
 	if err := contracts.Decode(raw, &cfg); err != nil {
 		if len(raw) > MaxBundle {
 			return nil, err

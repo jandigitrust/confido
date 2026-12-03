@@ -38,7 +38,7 @@ func configFixture(t *testing.T, min uint32) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(Configuration{SchemaVersion: 1, CoRIM: raw, Model: Model{ID: ModelID, MinimumGuestSVN: &min}})
+	b, _ := json.Marshal(Configuration{SchemaVersion: 1, CoRIM: raw, Model: Model{ModelID, &min}})
 	return b
 }
 func testEngine(t *testing.T, min uint32) *Engine {

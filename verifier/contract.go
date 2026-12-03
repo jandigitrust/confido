@@ -25,6 +25,21 @@ type Configuration struct {
 	Model             Model    `json:"model"`
 }
 type Model struct {
+	ID              string  `json:"id"`
+	MinimumGuestSVN *uint32 `json:"minimum_guest_svn"`
+}
+
+// PlatformConfiguration is schema-5 admission. Separate Go types preserve the
+// field counts and positional literals of the existing Configuration and Model.
+type PlatformConfiguration struct {
+	RequiredProviders []string                   `json:"required_providers,omitempty"`
+	SchemaVersion     int                        `json:"schema_version"`
+	CoRIM             []byte                     `json:"corim"`
+	Model             PlatformModelConfiguration `json:"model"`
+}
+
+// PlatformModelConfiguration supplies the required platform parameters for /4.
+type PlatformModelConfiguration struct {
 	ID              string          `json:"id"`
 	MinimumGuestSVN *uint32         `json:"minimum_guest_svn"`
 	Platform        *PlatformPolicy `json:"platform,omitempty"`

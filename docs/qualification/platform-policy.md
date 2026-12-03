@@ -7,7 +7,7 @@ baseline, vendor mitigation completeness or deployed browser TLS was qualified.
 
 ## Results
 
-`scripts/check_snapshot.py` completed successfully: 195 Go test/subtest records
+`scripts/check_snapshot.py` completed successfully: 196 Go test/subtest records
 passed under `-race`, no failures. The two opt-in live Genoa cases were skipped.
 The runner built the native executable/library, installed the Python wheel
 outside the source checkout, compiled WASM, and tested Rust/Python native and
@@ -25,7 +25,8 @@ and replay failure despite self-matching enrolled references. Admission cases
 reject missing/null/malformed requirements. Changing any platform parameter
 changes the policy digest; concurrent engines preserve distinct decisions and
 signed identities. Existing `/3` provisional rejection and fixed model digests
-remain covered.
+remain covered. Legacy Go positional admission literals retain their original
+field counts and JSON encoding.
 
 Additional checks passed: five Rust core tests, the Rust client unit test,
 23 Python repository tests, six installed-wheel tests, Rust format/Clippy with
@@ -40,8 +41,8 @@ The native runner computes these fingerprints using
 
 | Input scope | SHA-256 |
 | --- | --- |
-| Native runtime | `d6648084149deebf419275d084f61bdb985df13a13493975da7fc9bfb77051da` |
-| Native harness | `22ccaf5470fdb091e83ed6e05e1041f53939cbcfcd4d9c6e8230bfbee989cf5f` |
+| Native runtime | `2e0470d06e0ace5d1f1540b75afe5e83f69d3335ba2bcb1f75abd9366571844a` |
+| Native harness | `60ee2df19937c59eab4937b2096d0e366e564685c49fabc8cb9fd442c232d52a` |
 | Rust core | `794ef5a434a8bc6a288b63bb2428b7b77045b60ea6664510f361849763a02e65` |
 | Rust client | `32003949b70b591950407b6a9949f47d9bc15f6746c4c0b6621fd52f30fc199a` |
 | CLI | `b84b8a755a55116d4f642357ef9dafc17eac6f30eeb0895ece359118c3def29b` |
@@ -50,8 +51,8 @@ The native runner computes these fingerprints using
 
 | Native artifact | SHA-256 |
 | --- | --- |
-| confido-verifier | `12bd8e0042b522cab03a3ebbc319f124003f59799f32e51868ec681eb0fa2b9d` |
-| libconfido.so | `f2c22a8d559872940980f4c10f62169391ded12126238150e7a56a71676f8426` |
+| confido-verifier | `fce57f9d9f7bfb15573eacb89f2e5b83e66a9beeb7ad5a2916b2dc934e9326c9` |
+| libconfido.so | `891a10098e9cc828008f9ac368a21763ee10b256a037e96d65064a3fb8ddf963` |
 | libconfido.h | `3f9e9b603927d56010f8ae4d363c61eaa49d43906abfc06aaaf96549f76226bd` |
 
 Repeat the [supported snapshot checks](../../BUILDING.md) with the matching
