@@ -79,6 +79,12 @@ HTTP 200 and `application/ear+jwt`, including authentic negative outcomes. Selec
 input, capacity and deadline errors produce invocation failures. Size limit is 16 MiB.
 Historical-time certificate validation and revocation checking are outside the contract.
 
+Rust `NativeEngine::selection()` and `confido-cli selection-native LIB CONFIG`
+expose the local engine's already admitted material/model hashes and context.
+Use those immutable hashes when preparing a request and its independent
+expectation. Selection output contains neither the signing key nor CoRIM bytes;
+it does not authorize material obtained from an attester or registry.
+
 [Shared budgets, errors and C lifetime](protocols/invocation.md) · [Standalone request-v3](protocols/standalone-snp.md) · [Capability manifest](../contracts/capabilities.json) · [Build and verification](../BUILDING.md) · [Hardware outcomes and private reproduction](qualification/strict-qualification.md)
 
 ## Importing the Go engine from another module

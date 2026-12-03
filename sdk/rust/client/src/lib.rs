@@ -178,6 +178,30 @@ impl NativeEngine {
             Ok(Self { library, handle })
         }
     }
+    /// Return the immutable selection already admitted by this local engine.
+    /// The operator owns the library and configuration; this does not discover
+    /// or authorize trust inputs from an attester or registry.
+    pub fn selection(&self) -> Result<serde_json::Value> {
+        unsafe {
+            let selection: libloading::Symbol<
+                unsafe extern "C" fn(u64, *mut *mut u8, *mut usize) -> u32,
+            > = self.library.get(b"confido_v3_engine_selection")?;
+            let free: libloading::Symbol<unsafe extern "C" fn(*mut c_void)> =
+                self.library.get(b"confido_v3_buffer_free")?;
+            let (mut output, mut length) = (std::ptr::null_mut(), 0usize);
+            let code = selection(self.handle, &mut output, &mut length);
+            let bytes = if output.is_null() || length > MAX_TOKEN {
+                None
+            } else {
+                Some(std::slice::from_raw_parts(output, length).to_vec())
+            };
+            free(output.cast());
+            status(code)?;
+            Ok(serde_json::from_slice(
+                &bytes.ok_or("invalid native selection")?,
+            )?)
+        }
+    }
     pub fn appraise(
         &self,
         request: &[u8],
