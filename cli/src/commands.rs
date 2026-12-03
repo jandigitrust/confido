@@ -30,6 +30,11 @@ pub async fn run_cli(args: &[String]) -> Result<i32> {
         println!("{}", confido::build_info());
         return Ok(0);
     }
+    if command == "selection-native" && args.len() == 4 {
+        let engine = NativeEngine::new(Path::new(&args[2]), &read(&args[3])?)?;
+        println!("{}", serde_json::to_string(&engine.selection()?)?);
+        return Ok(0);
+    }
     if command == "prepare" && args.len() == 9 {
         let e = confido::Expectation::for_request(
             args[2].parse()?,
@@ -95,7 +100,7 @@ pub async fn run_cli(args: &[String]) -> Result<i32> {
         )
         .await?
     } else {
-        return Err("v0.3 commands: build-info; prepare-wire CONTEXT WIRE TABLE NONCE MATERIAL MODEL; collect CONTEXT ENDPOINT NONCE TABLE MATERIAL MODEL CA IDENTITY; prepare CONTEXT REQUEST NONCE MATERIAL MODEL FROM TO; admit TOKEN KEY EXPECTATION; appraise-native LIB CONFIG REQUEST KEY EXPECTATION; appraise-remote ENDPOINT REQUEST KEY EXPECTATION CA IDENTITY.".into());
+        return Err("v0.3 commands: build-info; selection-native LIB CONFIG; prepare-wire CONTEXT WIRE TABLE NONCE MATERIAL MODEL; collect CONTEXT ENDPOINT NONCE TABLE MATERIAL MODEL CA IDENTITY; prepare CONTEXT REQUEST NONCE MATERIAL MODEL FROM TO; admit TOKEN KEY EXPECTATION; appraise-native LIB CONFIG REQUEST KEY EXPECTATION; appraise-remote ENDPOINT REQUEST KEY EXPECTATION CA IDENTITY.".into());
     };
     println!("{}", serde_json::to_string(&admitted)?);
     Ok(0)
