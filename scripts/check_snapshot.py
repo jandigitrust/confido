@@ -40,6 +40,9 @@ def main():
     run([python, 'scripts/check_verifier_dependencies.py'])
     run(["node", "tests/integration/extension_runtime.mjs"])
     run([python, "scripts/build_native.py"])
+    run(['cargo', 'test', '--locked', '--manifest-path', 'sdk/rust/client/Cargo.toml',
+         '--test', 'native_selection', '--', '--ignored'],
+        env=dict(env, CONFIDO_NATIVE_LIBRARY=str(ROOT/'.artifacts/native/libconfido.so')))
     # Install the maintained package and compiled extension outside the checkout.
     with tempfile.TemporaryDirectory(prefix='confido-snapshot-') as directory:
         install = Path(directory)

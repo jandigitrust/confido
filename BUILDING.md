@@ -13,6 +13,8 @@ cargo test --locked --manifest-path sdk/rust/core/Cargo.toml
 cargo test --locked --manifest-path sdk/rust/client/Cargo.toml
 cargo build --locked --manifest-path cli/Cargo.toml
 python3 scripts/build_native.py
+CONFIDO_NATIVE_LIBRARY="$PWD/.artifacts/native/libconfido.so" \
+  cargo test --locked --manifest-path sdk/rust/client/Cargo.toml --test native_selection -- --ignored
 ```
 
 The same `libconfido.so` and generated `libconfido.h` also expose the independent

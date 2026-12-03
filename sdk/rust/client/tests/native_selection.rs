@@ -5,11 +5,10 @@ use serde_json::json;
 use std::path::Path;
 
 #[test]
+#[ignore = "requires the native library; scripts/check_snapshot.py runs this explicitly"]
 fn admitted_selection_exposes_hashes_without_private_configuration() {
-    let Ok(library) = std::env::var("CONFIDO_NATIVE_LIBRARY") else {
-        eprintln!("set CONFIDO_NATIVE_LIBRARY to exercise native selection");
-        return;
-    };
+    let library = std::env::var("CONFIDO_NATIVE_LIBRARY")
+        .expect("set CONFIDO_NATIVE_LIBRARY to the built native library");
     let admission: serde_json::Value = serde_json::from_slice(include_bytes!(
         "../../../../contracts/examples/admission.json"
     ))
@@ -33,7 +32,11 @@ fn admitted_selection_exposes_hashes_without_private_configuration() {
     );
     assert_eq!(selected["model_id"], "snp-baseline/1");
     assert_eq!(selected["context"], "snp-platform-challenge/1");
-    assert_eq!(selected["model_sha256"].as_str().unwrap().len(), 64);
+    // Exact rendered standalone.rego for this fixture's minimum_guest_svn = 0.
+    assert_eq!(
+        selected["model_sha256"],
+        "c69204521344a5fb9f91c905cb5c4815bfc10bb8e6366ea6a72e847eee0a3921"
+    );
     assert_eq!(engine.selection().unwrap(), selected);
     assert!(selected.get("key").is_none());
     assert!(selected.get("corim").is_none());
