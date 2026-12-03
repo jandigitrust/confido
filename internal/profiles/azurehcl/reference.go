@@ -31,7 +31,7 @@ func init() {
 	if !ok {
 		panic("missing SNP CoRIM profile")
 	}
-	for _, context := range []string{SnapshotContext, MeasuredContext, StrictContext} {
+	for _, context := range []string{SnapshotContext, MeasuredContext, StrictContext, PlatformContext} {
 		id, err := corim.NewProfileFromString(ReferenceProfile(context))
 		if err != nil {
 			panic(err)
@@ -235,6 +235,9 @@ func ValidateMaterial(rim *corim.UnsignedCorim, selected string, legacy bool) er
 }
 
 func (s *snapshotScheme) referenceContext() string {
+	if s.platform {
+		return PlatformContext
+	}
 	if s.strict {
 		return StrictContext
 	}

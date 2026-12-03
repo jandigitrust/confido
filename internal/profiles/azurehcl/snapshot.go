@@ -44,6 +44,9 @@ const MeasuredModel = "snapshot-baseline/2"
 const StrictContext = "attested-snapshot/3"
 const StrictProfile = "azure-hcl-rsa-sha256-ima-replay-vcek/3"
 const StrictModel = "snapshot-baseline/3"
+const PlatformContext = "attested-snapshot/4"
+const PlatformProfile = "azure-hcl-rsa-sha256-ima-replay-tcb/4"
+const PlatformModel = "snapshot-baseline/4"
 const SnapshotMediaType = "application/vnd.confido.attested-snapshot-v1+json"
 const EnvironmentOID = "1.3.6.1.4.1.57264.1.19.1"
 
@@ -61,6 +64,7 @@ type snapshotScheme struct {
 	handler.ISchemeHandler
 	measured bool
 	strict   bool
+	platform bool
 	raw      []byte
 	evidence SnapshotEvidence
 	tsm      []byte
@@ -72,7 +76,8 @@ type snapshotScheme struct {
 
 // New creates one handler for one request. VTS owns the appraisal sequence.
 func New(context string, base handler.ISchemeHandler, raw, nonce []byte) *snapshotScheme {
-	return &snapshotScheme{ISchemeHandler: base, raw: raw, nonce: nonce, measured: context == MeasuredContext || context == StrictContext, strict: context == StrictContext}
+	strict := context == StrictContext || context == PlatformContext
+	return &snapshotScheme{ISchemeHandler: base, raw: raw, nonce: nonce, measured: context == MeasuredContext || strict, strict: strict, platform: context == PlatformContext}
 }
 func badSnapshot() error { return handler.BadEvidence("invalid attested snapshot") }
 
@@ -91,6 +96,9 @@ func (s *snapshotScheme) prepare() error {
 	}
 	if s.strict {
 		profile = StrictProfile
+	}
+	if s.platform {
+		profile = PlatformProfile
 	}
 	if contracts.Decode(s.raw, &s.evidence) != nil || s.evidence.Profile != profile {
 		return badSnapshot()
@@ -199,6 +207,7 @@ type snapshotFacts struct {
 	Measurement      *ima.Comparison   `json:"measurement,omitempty"`
 	Replay           *ima.ReplayResult `json:"replay,omitempty"`
 	Correspondence   bool              `json:"vcek_correspondence,omitempty"`
+	Platform         *platformFacts    `json:"platform,omitempty"`
 }
 
 func (s *snapshotScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, a []*comid.KeyTriple, _ []*comid.ValueTriple) error {
@@ -267,7 +276,10 @@ func (s *snapshotScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, a []*c
 			return badSnapshot()
 		}
 		zero := 0
-		opts := &validate.Options{GuestPolicy: abi.SnpPolicy{SMT: true}, VMPL: &zero, PermitProvisionalFirmware: false}
+		// /4 keeps certificate/HWID/TCB correspondence and monotonic update
+		// relationships mandatory. OPA evaluates its explicit committed-only
+		// or provisional policy; /3 retains its historical equality requirement.
+		opts := &validate.Options{GuestPolicy: abi.SnpPolicy{SMT: true}, VMPL: &zero, PermitProvisionalFirmware: s.platform}
 		if validate.SnpAttestation(attestation, opts) != nil {
 			return badSnapshot()
 		}
@@ -326,6 +338,11 @@ func (s *snapshotScheme) ValidateEvidenceIntegrity(e *appraisal.Evidence, a []*c
 		s.facts.Replay = &replay
 		s.facts.Correspondence = true
 		s.facts.Coverage = "boot aggregate, exact manifest, enrolled PCR10, content replay and authenticated VCEK correspondence"
+	}
+	if s.platform {
+		// The original SNP bytes and TPM quote have both been authenticated.
+		// No peer-supplied policy or unauthenticated facts reach OPA.
+		s.facts.Platform = authenticatedPlatform(report)
 	}
 	return nil
 }

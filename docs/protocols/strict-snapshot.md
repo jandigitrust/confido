@@ -1,5 +1,9 @@
 # JAN replay and VCEK correspondence
 
+The separate [platform-policy context `/4`](platform-policy.md) retains replay
+and correspondence while making update acceptance and platform thresholds
+explicit. The `/3` requirements below remain unchanged.
+
 `attested-snapshot/3` requires `azure-hcl-rsa-sha256-ima-replay-vcek/3`,
 configuration schema 4 and `snapshot-baseline/3`. The caller freezes these choices
 through the SDK. Native request-v4, wire-v1, CoRIM material and C ABI 3 are shared

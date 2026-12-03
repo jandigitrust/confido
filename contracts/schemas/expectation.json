@@ -148,6 +148,55 @@
           "type": "integer"
         }
       }
+    },
+    {
+      "type": "object",
+      "required": [
+        "context",
+        "profile",
+        "nonce",
+        "request_sha256",
+        "evidence_sha256",
+        "material_sha256",
+        "model_sha256",
+        "not_before",
+        "not_after"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "const": "attested-snapshot/4"
+        },
+        "profile": {
+          "const": "azure-hcl-rsa-sha256-ima-replay-tcb/4"
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}=$"
+        },
+        "request_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "evidence_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "material_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "model_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "not_before": {
+          "type": "integer"
+        },
+        "not_after": {
+          "type": "integer"
+        }
+      }
     }
   ]
 }

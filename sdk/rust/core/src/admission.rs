@@ -11,6 +11,8 @@ pub const MEASURED_CONTEXT: &str = "attested-snapshot/2";
 pub const MEASURED_PROFILE: &str = "azure-hcl-rsa-sha256-boot-ima/2";
 pub const STRICT_CONTEXT: &str = "attested-snapshot/3";
 pub const STRICT_PROFILE: &str = "azure-hcl-rsa-sha256-ima-replay-vcek/3";
+pub const PLATFORM_CONTEXT: &str = "attested-snapshot/4";
+pub const PLATFORM_PROFILE: &str = "azure-hcl-rsa-sha256-ima-replay-tcb/4";
 pub const PRODUCER_PROFILE: &str = "azure-hcl-rsa-sha256-enrolled-pcr10/1";
 
 /// Caller-selected native appraisal contract.
@@ -22,6 +24,8 @@ pub enum SnapshotContext {
     Measured,
     #[serde(rename = "attested-snapshot/3")]
     Strict,
+    #[serde(rename = "attested-snapshot/4")]
+    Platform,
 }
 impl std::str::FromStr for SnapshotContext {
     type Err = AdmissionError;
@@ -30,6 +34,7 @@ impl std::str::FromStr for SnapshotContext {
             CONTEXT => Ok(Self::Enrolled),
             MEASURED_CONTEXT => Ok(Self::Measured),
             STRICT_CONTEXT => Ok(Self::Strict),
+            PLATFORM_CONTEXT => Ok(Self::Platform),
             _ => Err(AdmissionError::Unsupported),
         }
     }
@@ -40,6 +45,7 @@ impl SnapshotContext {
             Self::Enrolled => PRODUCER_PROFILE,
             Self::Measured => MEASURED_PROFILE,
             Self::Strict => STRICT_PROFILE,
+            Self::Platform => PLATFORM_PROFILE,
         }
     }
 }
@@ -397,14 +403,20 @@ mod contract_tests {
             not_after: 20,
         };
         let claims = serde_json::json!({"eat_profile":EAR_PROFILE,"ear.verifier-id":{"build":"fixture","developer":"Confido"},"iat":15,"eat_nonce":e.nonce,"submods":{"SEVSNP":{"ear.status":"none","ear.trustworthiness-vector":{},"ear.veraison.annotated-evidence":{"confido-native-v4":{"context":CONTEXT,"profile":PRODUCER_PROFILE,"request_sha256":e.request_sha256,"evidence_sha256":e.evidence_sha256,"material_sha256":e.material_sha256,"model_sha256":e.model_sha256}}}}});
-        let mut stronger = e.clone();
-        stronger.context = SnapshotContext::Measured;
-        stronger.profile = MEASURED_PROFILE.into();
         let original = signed(claims.clone(), |_| {});
-        assert_eq!(
-            admit_result(&original, key.public_key().as_ref(), &stronger, 15).unwrap_err(),
-            AdmissionError::Unsupported
-        );
+        for context in [
+            SnapshotContext::Measured,
+            SnapshotContext::Strict,
+            SnapshotContext::Platform,
+        ] {
+            let mut stronger = e.clone();
+            stronger.context = context;
+            stronger.profile = context.profile().into();
+            assert_eq!(
+                admit_result(&original, key.public_key().as_ref(), &stronger, 15).unwrap_err(),
+                AdmissionError::Unsupported
+            );
+        }
         for variant in [
             "nonce",
             "dimension",
@@ -461,7 +473,7 @@ mod catalog_tests {
             .iter()
             .filter(|entry| entry["request_version"] == 4)
             .collect();
-        assert_eq!(snapshot.len(), 3);
+        assert_eq!(snapshot.len(), 4);
         for entry in snapshot {
             let context = entry["context"]
                 .as_str()

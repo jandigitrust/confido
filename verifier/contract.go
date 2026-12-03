@@ -4,6 +4,7 @@ package verifier
 import (
 	"encoding/json"
 	"github.com/jandigitrust/confido/contracts"
+	fixedpolicy "github.com/jandigitrust/confido/internal/policy"
 	"github.com/jandigitrust/confido/internal/profiles/azurehcl"
 )
 
@@ -24,9 +25,16 @@ type Configuration struct {
 	Model             Model    `json:"model"`
 }
 type Model struct {
-	ID              string  `json:"id"`
-	MinimumGuestSVN *uint32 `json:"minimum_guest_svn"`
+	ID              string          `json:"id"`
+	MinimumGuestSVN *uint32         `json:"minimum_guest_svn"`
+	Platform        *PlatformPolicy `json:"platform,omitempty"`
 }
+
+// PlatformPolicy and TCB describe explicit /4 admission requirements. They are
+// local operator authority, never taken from an attester or an EAR as defaults.
+type PlatformPolicy = fixedpolicy.Platform
+type TCB = fixedpolicy.TCB
+type MitigationSet = fixedpolicy.MitigationSet
 
 // Request selects standalone v3 or snapshot v4, without legacy policy/material
 // bytes or a caller-supplied replay clock.
@@ -48,3 +56,6 @@ const MeasuredProfile = azurehcl.MeasuredProfile
 const StrictContext = azurehcl.StrictContext
 const StrictModel = azurehcl.StrictModel
 const StrictProfile = azurehcl.StrictProfile
+const PlatformContext = azurehcl.PlatformContext
+const PlatformModel = azurehcl.PlatformModel
+const PlatformProfile = azurehcl.PlatformProfile

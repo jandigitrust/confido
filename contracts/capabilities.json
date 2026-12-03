@@ -269,6 +269,50 @@
         "cold boot PCR10 zero"
       ],
       "qualification": "archived JAN/Genoa"
+    },
+    {
+      "context": "attested-snapshot/4",
+      "profile": "azure-hcl-rsa-sha256-ima-replay-tcb/4",
+      "model": "snapshot-baseline/4",
+      "configuration_version": 5,
+      "request_version": 4,
+      "status": "implemented",
+      "measurement_method": "Strict snapshot replay and VCEK correspondence with independently admitted current/committed/launch TCB floors, update policy and mitigation sets.",
+      "policy_module": "platform",
+      "providers": [
+        "snp_signature_chain",
+        "launch_reference",
+        "caller_challenge",
+        "fixed_opa",
+        "signed_ear",
+        "hcl_ak",
+        "quote_signature",
+        "enrolled_pcr10",
+        "ima_transcript",
+        "boot_aggregate",
+        "exact_manifest",
+        "ima_content_replay",
+        "vcek_correspondence",
+        "platform_policy",
+        "mitigation_vectors"
+      ],
+      "unsupported": [
+        "workload_tls",
+        "protected_ak",
+        "revocation",
+        "distributed_currentness",
+        "whole_system_software",
+        "gpu"
+      ],
+      "producer_wire": "JAN/Evidence wire-v1",
+      "assumptions": [
+        "approved independent CoRIM and model",
+        "trusted verifier clock and result key",
+        "caller challenge window",
+        "approved HCL metadata creator and collector visibility",
+        "cold boot PCR10 zero"
+      ],
+      "qualification": "synthetic signed platform-policy cases"
     }
   ],
   "snapshot_links": [
@@ -355,6 +399,13 @@
       "status": "implemented",
       "owner": "native measurement provider, go-sev-guest verify/validate, CoMID and OPA",
       "consequence": "Requires boot aggregate, exact ordered manifest and enrolled PCR10 plus template content integrity, complete SHA256 replay from zero and authenticated VCEK HWID/reported TCB correspondence. Rejects masked identity, provisional firmware and ambiguous names."
+    },
+    {
+      "id": "explicit_platform_policy",
+      "context": "attested-snapshot/4",
+      "status": "implemented",
+      "owner": "authenticated SNP facts, CoMID key 647 and fixed OPA",
+      "consequence": "Retains strict snapshot replay and VCEK correspondence. Operator selects committed-only or provisional updates, componentwise TCB floors and required v5 mitigation bits; all parameters are bound in the model hash. Older contexts remain unchanged."
     }
   ],
   "ear": {

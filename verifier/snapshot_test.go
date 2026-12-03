@@ -44,13 +44,18 @@ func signedSnapshot(t *testing.T, measured bool, change func(*azurehcl.SnapshotE
 }
 
 type strictFixture struct {
-	report        string
-	isolateReplay bool
-	floor         uint64
+	report         string
+	isolateReplay  bool
+	floor          uint64
+	changeReport   func([]byte)
+	changeEvidence func(*azurehcl.SnapshotEvidence)
 }
 
 func signFixture(t *testing.T, measured bool, change func(*azurehcl.SnapshotEvidence), bank tpm2.Algorithm, strict *strictFixture) ([]byte, azurehcl.SnapshotEvidence, []byte) {
 	t.Helper()
+	if change == nil && strict != nil {
+		change = strict.changeEvidence
+	}
 	ak, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal("AK")
@@ -94,6 +99,9 @@ func signFixture(t *testing.T, measured bool, change func(*azurehcl.SnapshotEvid
 				}
 			}
 			builder.VcekCustom.Extensions = exts
+		}
+		if strict.changeReport != nil {
+			strict.changeReport(raw[:])
 		}
 	}
 	signer, err := builder.TestOnlyCertChain()

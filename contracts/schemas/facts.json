@@ -398,6 +398,257 @@
           "const": true
         }
       }
+    },
+    {
+      "type": "object",
+      "required": [
+        "verified",
+        "guest_svn",
+        "vmpl",
+        "debug",
+        "migration",
+        "snapshot_verified",
+        "snapshot_reference_match",
+        "subject_sha256",
+        "certificate_sha256",
+        "snapshot_sha256",
+        "expectation_sha256",
+        "coverage",
+        "profile",
+        "measurement",
+        "replay",
+        "vcek_correspondence",
+        "platform"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "verified": {
+          "const": true
+        },
+        "guest_svn": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "vmpl": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "debug": {
+          "type": "boolean"
+        },
+        "migration": {
+          "type": "boolean"
+        },
+        "snapshot_verified": {
+          "const": true
+        },
+        "snapshot_reference_match": {
+          "type": "boolean"
+        },
+        "subject_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "certificate_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "snapshot_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "expectation_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "coverage": {
+          "type": "string"
+        },
+        "profile": {
+          "const": "azure-hcl-rsa-sha256-ima-replay-tcb/4"
+        },
+        "measurement": {
+          "type": "object",
+          "required": [
+            "boot",
+            "exact",
+            "expected",
+            "observed"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "boot": {
+              "enum": [
+                "match",
+                "mismatch",
+                "missing",
+                "ambiguous",
+                "baseline_mismatch",
+                "missing_reference"
+              ]
+            },
+            "exact": {
+              "type": "boolean"
+            },
+            "expected": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "observed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "differences": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "index",
+                  "fields"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
+                  },
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "maxItems": 8
+            }
+          }
+        },
+        "replay": {
+          "type": "object",
+          "required": [
+            "method",
+            "bank",
+            "initial",
+            "processed",
+            "match",
+            "status"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "method": {
+              "type": "string"
+            },
+            "bank": {
+              "type": "string"
+            },
+            "initial": {
+              "type": "string"
+            },
+            "processed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "match": {
+              "type": "boolean"
+            },
+            "status": {
+              "type": "string"
+            }
+          }
+        },
+        "vcek_correspondence": {
+          "const": true
+        },
+        "platform": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "current_tcb",
+            "committed_tcb",
+            "reported_tcb",
+            "launch_tcb",
+            "firmware_committed",
+            "mitigation_vectors_available",
+            "current_mitigations",
+            "launch_mitigations"
+          ],
+          "properties": {
+            "current_tcb": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "committed_tcb": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "reported_tcb": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "launch_tcb": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "firmware_committed": {
+              "type": "boolean"
+            },
+            "mitigation_vectors_available": {
+              "type": "boolean"
+            },
+            "current_mitigations": {
+              "type": "array",
+              "maxItems": 64,
+              "uniqueItems": true,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              }
+            },
+            "launch_mitigations": {
+              "type": "array",
+              "maxItems": 64,
+              "uniqueItems": true,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

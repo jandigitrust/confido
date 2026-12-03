@@ -190,6 +190,85 @@
           "maxItems": 4096
         }
       }
+    },
+    {
+      "type": "object",
+      "required": [
+        "profile",
+        "class_oid",
+        "launch_instance_hex",
+        "10",
+        "11",
+        "12"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "const": "tag:github.com,2026:jandigitrust/confido/attested-snapshot/4"
+        },
+        "class_oid": {
+          "const": "1.3.6.1.4.1.57264.1.19.1"
+        },
+        "launch_instance_hex": {
+          "pattern": "^[a-f0-9]{96}$",
+          "type": "string"
+        },
+        "10": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "11": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "12": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "PCR",
+              "template_hash",
+              "ima_template",
+              "filedata_alg",
+              "filedata_hash",
+              "filename_hint"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[ -~]*$",
+                "maxLength": 4096
+              },
+              "PCR": {
+                "const": 10
+              },
+              "template_hash": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{40}$"
+              },
+              "ima_template": {
+                "const": "ima-ng"
+              },
+              "filedata_alg": {
+                "const": "sha256"
+              },
+              "filedata_hash": {
+                "type": "string",
+                "pattern": "^[a-fA-F0-9]{64}$"
+              },
+              "filename_hint": {
+                "type": "string",
+                "pattern": "^[ -~]*$",
+                "maxLength": 4096
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 4096
+        }
+      }
     }
   ]
 }

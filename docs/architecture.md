@@ -37,6 +37,12 @@ facts. The original /1 contract uses a 64-hex template hash and SNP v2. The
 measured and strict contracts accept SNP v2/v5 and JAN's 40-hex display field.
 [Strict replay, certificate checks and assumptions](protocols/strict-snapshot.md)
 
+The separate [platform-policy context `/4`](protocols/platform-policy.md) keeps
+strict replay and correspondence with explicit admitted TCB floors, provisional
+update policy and required mitigation bits. These authenticated observations
+reach fixed OPA rules after cryptographic prerequisites; `/3` retains committed
+equality. New parameters are part of the rendered model digest and signed EAR.
+
 Veraison appraises the authenticated claims against the admitted CoMID and the
 selected OPA rules, then finalizes and signs the original EAR. The SEVSNP
 submodule carries the native status and trustworthiness vector. Its signed

@@ -88,6 +88,10 @@ func NewWithOptions(signer earsigner.IEarSigner, raw []byte, options Options) (*
 	if cfg.Model.MinimumGuestSVN == nil {
 		return nil, fail("invalid_configuration")
 	}
+	if (selected.Context == PlatformContext && !cfg.Model.Platform.Valid()) ||
+		(selected.Context != PlatformContext && cfg.Model.Platform != nil) {
+		return nil, fail("invalid_policy")
+	}
 	selectedContext, selectedVersion := selected.Context, selected.RequestVersion
 	if err := material.Validate(cfg.CoRIM, selectedContext); err != nil {
 		return nil, err
@@ -129,7 +133,7 @@ func NewWithOptions(signer earsigner.IEarSigner, raw []byte, options Options) (*
 		st.Fini()
 		return nil, internal()
 	}
-	rules, err := fixedpolicy.Render(selected.PolicyModule, fixedpolicy.Parameters{MinimumGuestSVN: *cfg.Model.MinimumGuestSVN})
+	rules, err := fixedpolicy.Render(selected.PolicyModule, fixedpolicy.Parameters{MinimumGuestSVN: *cfg.Model.MinimumGuestSVN, Platform: cfg.Model.Platform})
 	if err != nil {
 		st.Fini()
 		return nil, internal()
@@ -288,10 +292,14 @@ func (e *Engine) Verify(ctx context.Context, raw []byte) (output []byte, err err
 		association["profile"] = MeasuredProfile
 		association["coverage"] = "SNP-v2/v5, HCL, RSA-SHA256 quote, enrolled PCR10, Linux SHA256 boot aggregate and exact ordered IMA baseline"
 	}
-	if e.context == StrictContext {
+	if e.context == StrictContext || e.context == PlatformContext {
 		association["profile"] = StrictProfile
 		association["coverage"] = "enrolled PCR10, SHA256 boot aggregate, ordered manifest, Linux ima-ng replay and VCEK HWID/reported TCB correspondence"
 		association["assumptions"] = "JAN wire-v1 on x86 Linux; cold-boot zero PCR10; operator-approved HCL creator and CoRIM; no revocation, protected AK or workload TLS proof; current verifier clock; caller challenge window; measurement policy and collector visibility bound coverage"
+	}
+	if e.context == PlatformContext {
+		association["profile"] = PlatformProfile
+		association["coverage"] = "strict snapshot replay and VCEK correspondence with independently admitted TCB, update and mitigation policy"
 	}
 	associationKey := fmt.Sprintf("confido-native-v%d", e.requestVersion)
 	signer := associationSigner{e.signer, association, associationKey}

@@ -44,6 +44,11 @@ supplies neither a workload TLS exporter nor a hardware identity to this SDK.
 
 Select `attested-snapshot/3` and its independently approved model digest for full JAN replay and VCEK correspondence. [Exact profile and model pairs](../architecture.md)
 
+Select `attested-snapshot/4` (`SnapshotContext::Platform` in Rust) for strict
+replay and independently configured platform update/TCB/mitigation requirements.
+Its schema-5 admission requires all platform parameters; the producer wire,
+request-v4 and native ABI are unchanged. [Platform configuration](platform-policy.md).
+
 For caller-owned Rust TLS settings, pass the configured `reqwest::ClientBuilder` to
 `confido_client::HttpsClient::new(builder, Duration::from_secs(30))`. Rust's
 `NativeEngine::appraise_attempt(id, budget_ms, request, key, expected)` and Python's

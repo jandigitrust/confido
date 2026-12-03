@@ -117,6 +117,36 @@
           "const": 4
         }
       }
+    },
+    {
+      "type": "object",
+      "required": [
+        "context",
+        "model_id",
+        "material_sha256",
+        "model_sha256",
+        "request_version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "const": "attested-snapshot/4"
+        },
+        "model_id": {
+          "const": "snapshot-baseline/4"
+        },
+        "material_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "model_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "request_version": {
+          "const": 4
+        }
+      }
     }
   ]
 }

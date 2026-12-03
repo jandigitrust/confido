@@ -28,8 +28,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sync/atomic"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -133,6 +133,15 @@ func TestSnapshotNativeAndRemoteConsumers(t *testing.T) {
 	runSDKConsumers(t, cfg, ev, nonce, nil, false)
 	cfg, ev, nonce = signFixture(t, true, nil, tpm2.AlgSHA256, &strictFixture{})
 	runSDKConsumers(t, cfg, ev, nonce, nil, false)
+	platform := platformRequirements()
+	platform.UpdatePolicy = "allow-provisional"
+	platform.RequiredCurrentMitigations = []uint32{63}
+	platform.RequiredLaunchMitigations = []uint32{6}
+	cfg, ev, nonce = platformFixture(t, platform, strictFixture{changeReport: func(raw []byte) {
+		v5Mitigations(raw)
+		raw[56]++
+	}})
+	runSDKConsumers(t, cfg, ev, nonce, nil, false)
 }
 
 // Exercise ordinary collection, request, expectation and EAR APIs. For a fresh
@@ -187,7 +196,7 @@ func runSDKConsumers(t *testing.T, cfg []byte, ev azurehcl.SnapshotEvidence, non
 	// contract. Exercise actual wrapper admission with the stronger expectation.
 	if originalWire == nil {
 		for _, measured := range []bool{false, true} {
-			if measured && engine.context != StrictContext {
+			if measured && engine.context != StrictContext && engine.context != PlatformContext {
 				continue
 			}
 			cfg, e, n := makeSnapshot(t, measured, nil)
@@ -202,6 +211,20 @@ func runSDKConsumers(t *testing.T, cfg []byte, ev azurehcl.SnapshotEvidence, non
 				t.Fatal("weaker native invocation")
 			}
 			files[fmt.Sprintf("weaker-%t", measured)] = token
+		}
+		if engine.context == PlatformContext {
+			legacyCfg, legacyEvidence, legacyNonce := signFixture(t, true, nil, tpm2.AlgSHA256, &strictFixture{})
+			legacy, err := New(signer, legacyCfg)
+			if err != nil {
+				t.Fatal("legacy strict engine")
+			}
+			legacyRequest := Request{4, StrictContext, legacyNonce, encode(legacyEvidence), legacy.materialSHA256, legacy.modelSHA256}
+			token, err := legacy.Verify(t.Context(), encode(legacyRequest))
+			legacy.Close()
+			if err != nil {
+				t.Fatal("legacy strict invocation")
+			}
+			files["weaker-strict"] = token
 		}
 	}
 	files["wire"] = wire
